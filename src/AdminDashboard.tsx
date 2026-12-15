@@ -1,13 +1,28 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  GraduationCap, LayoutDashboard, ChartColumnIncreasing,
-  ClipboardList, Layers3, Presentation, MessageSquareWarning,
-  ArrowLeft, CalendarDays, Clock3, RefreshCw,
-  MessageSquare, Users, Star, BookOpen, Gauge,
-  CheckCircle2, AlertTriangle, TrendingUp, Target,
-  Send, Search, Filter, BarChart3, PieChart,
-  UserRound, ChevronDown, Activity, ClipboardList
+  GraduationCap,
+  LayoutDashboard,
+  BarChart3,
+  ClipboardList,
+  Layers,
+  Presentation,
+  AlertTriangle,
+  ArrowLeft,
+  CalendarDays,
+  Clock3,
+  RefreshCw,
+  MessageSquare,
+  Users,
+  Star,
+  BookOpen,
+  Gauge,
+  TrendingUp,
+  Filter,
+  PieChart,
+  UserRound,
+  Activity,
+  Search
 } from 'lucide-react';
 import './AdminDashboard.css';
 
@@ -122,17 +137,17 @@ const navigation: {
   },
   {
     name: 'Batch Comparison',
-    icon: <ChartColumnIncreasing />,
+    icon: <BarChart3 />,
     color: 'teal'
   },
   {
     name: 'Pending Feedback',
-    icon: <ClipboardClock />,
+    icon: <ClipboardList />,
     color: 'amber'
   },
   {
     name: 'Module Comparison',
-    icon: <Layers3 />,
+    icon: <Layers />,
     color: 'purple'
   },
   {
@@ -142,7 +157,7 @@ const navigation: {
   },
   {
     name: 'Needs Attention',
-    icon: <MessageSquareWarning />,
+    icon: <AlertTriangle />,
     color: 'orange'
   }
 ];
@@ -235,13 +250,11 @@ function SectionHeading({
 function Panel({
   title,
   icon,
-  children,
-  extra
+  children
 }: {
   title: string;
   icon?: ReactNode;
   children: ReactNode;
-  extra?: ReactNode;
 }) {
   return (
     <section className="ad-panel ad-panel-new">
@@ -250,7 +263,6 @@ function Panel({
           {icon && <span className="ad-panel-heading-icon">{icon}</span>}
           <h2>{title}</h2>
         </div>
-        {extra}
       </div>
       {children}
     </section>
@@ -340,7 +352,11 @@ function RatingBar({
   return (
     <div className="ad-rating-line-new">
       <span>{label}</span>
-      <ProgressBar value={value / 5 * 100} color={color} showValue={false} />
+      <ProgressBar
+        value={value / 5 * 100}
+        color={color}
+        showValue={false}
+      />
       <strong>{format(value)}</strong>
     </div>
   );
@@ -348,12 +364,10 @@ function RatingBar({
 
 function Donut({
   received,
-  pending,
-  label = 'Completed'
+  pending
 }: {
   received: number;
   pending: number;
-  label?: string;
 }) {
   const total = received + pending;
   const completion = total ? received / total : 0;
@@ -394,11 +408,13 @@ function Donut({
             transform="rotate(-90 90 90)"
           />
         </svg>
+
         <div className="ad-donut-center">
           <strong>{percentage(completion * 100)}</strong>
-          <span>{label}</span>
+          <span>Completed</span>
         </div>
       </div>
+
       <div className="ad-donut-legend">
         <div>
           <i className="ad-dot-purple" />
@@ -418,7 +434,11 @@ function Donut({
 function TrendChart({
   points
 }: {
-  points: { label: string; value: number; count: number }[];
+  points: {
+    label: string;
+    value: number;
+    count: number;
+  }[];
 }) {
   if (!points.length) {
     return <div className="ad-empty">No dated feedback available yet.</div>;
@@ -438,12 +458,18 @@ function TrendChart({
     top + (5 - value) * (height - top - bottom) / 5;
 
   const path = points
-    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${x(index)} ${y(point.value)}`)
+    .map((point, index) =>
+      `${index === 0 ? 'M' : 'L'} ${x(index)} ${y(point.value)}`
+    )
     .join(' ');
 
   return (
     <div className="ad-trend-chart">
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Rating trend">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label="Rating trend"
+      >
         {[1, 2, 3, 4, 5].map(value => (
           <g key={value}>
             <line
@@ -465,6 +491,7 @@ function TrendChart({
             </text>
           </g>
         ))}
+
         <path
           d={path}
           fill="none"
@@ -473,6 +500,7 @@ function TrendChart({
           strokeLinecap="round"
           strokeLinejoin="round"
         />
+
         {points.map((point, index) => (
           <g key={`${point.label}-${index}`}>
             <circle
@@ -487,6 +515,7 @@ function TrendChart({
                 {`${point.label}: ${format(point.value)} / 5 (${point.count} responses)`}
               </title>
             </circle>
+
             {(points.length <= 8 ||
               index % Math.ceil(points.length / 8) === 0) && (
               <text
@@ -631,9 +660,17 @@ function Overview({
         <Panel title="Average Ratings" icon={<Star />}>
           <div className="ad-rating-list">
             <RatingBar label="Teaching" value={stats.averageTeaching} />
-            <RatingBar label="Content" value={stats.averageContent} color="teal" />
+            <RatingBar
+              label="Content"
+              value={stats.averageContent}
+              color="teal"
+            />
             <RatingBar label="Pace" value={stats.averagePace} />
-            <RatingBar label="Overall" value={stats.averageOverall} color="teal" />
+            <RatingBar
+              label="Overall"
+              value={stats.averageOverall}
+              color="teal"
+            />
           </div>
         </Panel>
       </div>
@@ -653,8 +690,7 @@ function Overview({
           {
             label: 'Total Batches',
             value: stats.totalBatches,
-            icon: <Layers3 />,
-            color: 'purple'
+            icon: <Layers />
           },
           {
             label: 'Batch-Module Assignments',
@@ -700,7 +736,7 @@ function BatchComparison({
       <SectionHeading
         title="Batch Comparison"
         subtitle="Compare feedback performance across batches and modules"
-        icon={<ChartColumnIncreasing />}
+        icon={<BarChart3 />}
         color="teal"
       />
 
@@ -708,17 +744,21 @@ function BatchComparison({
         {
           label: 'Total Batches',
           value: batches.length,
-          icon: <Layers3 />
+          icon: <Layers />
         },
         {
           label: 'Total Responses',
-          value: batches.reduce((sum, item) => sum + item.receivedFeedback, 0),
+          value: batches.reduce(
+            (sum, item) => sum + item.receivedFeedback, 0
+          ),
           icon: <MessageSquare />,
           color: 'teal'
         },
         {
           label: 'Pending Feedback',
-          value: batches.reduce((sum, item) => sum + item.pendingFeedback, 0),
+          value: batches.reduce(
+            (sum, item) => sum + item.pendingFeedback, 0
+          ),
           icon: <Clock3 />,
           color: 'amber'
         },
@@ -736,7 +776,9 @@ function BatchComparison({
             <div className="ad-comparison-item" key={item.batchCode}>
               <div className="ad-comparison-top">
                 <strong>{item.batchCode}</strong>
-                <span>{item.receivedFeedback} / {item.expectedFeedback} responses</span>
+                <span>
+                  {item.receivedFeedback} / {item.expectedFeedback} responses
+                </span>
               </div>
               <ProgressBar
                 value={item.completionRate}
@@ -788,8 +830,16 @@ function BatchComparison({
                 key: 'lowResponse',
                 label: 'Status',
                 render: row => Boolean(row.lowResponse)
-                  ? <span className="ad-status-pill ad-pill-warning">Low Response</span>
-                  : <span className="ad-status-pill ad-pill-success">On Track</span>
+                  ? (
+                    <span className="ad-status-pill ad-pill-warning">
+                      Low Response
+                    </span>
+                  )
+                  : (
+                    <span className="ad-status-pill ad-pill-success">
+                      On Track
+                    </span>
+                  )
               }
             ]}
             rows={filtered as unknown as DataRow[]}
@@ -814,7 +864,7 @@ function PendingFeedback({ rows }: { rows: ModuleRow[] }) {
       <SectionHeading
         title="Pending Feedback"
         subtitle="Track outstanding feedback and prioritize coordinator follow-ups"
-        icon={<ClipboardClock />}
+        icon={<ClipboardList />}
         color="amber"
       />
 
@@ -828,8 +878,7 @@ function PendingFeedback({ rows }: { rows: ModuleRow[] }) {
         {
           label: 'Batch-Module Combinations',
           value: filtered.length,
-          icon: <Layers3 />,
-          color: 'purple'
+          icon: <Layers />
         },
         {
           label: 'Low Response Combinations',
@@ -876,7 +925,9 @@ function PendingFeedback({ rows }: { rows: ModuleRow[] }) {
             {
               key: 'responseRate',
               label: 'Response Rate',
-              render: row => <ProgressBar value={Number(row.responseRate)} />
+              render: row => (
+                <ProgressBar value={Number(row.responseRate)} />
+              )
             }
           ]}
           rows={filtered as unknown as DataRow[]}
@@ -900,7 +951,7 @@ function ModuleComparison({ rows }: { rows: ModuleRow[] }) {
       <SectionHeading
         title="Module Comparison"
         subtitle="Compare how the same module performs across batches"
-        icon={<Layers3 />}
+        icon={<Layers />}
       />
 
       <div className="ad-compact-selector">
@@ -922,7 +973,7 @@ function ModuleComparison({ rows }: { rows: ModuleRow[] }) {
         {
           label: 'Batches Studying Module',
           value: filtered.length,
-          icon: <Layers3 />
+          icon: <Layers />
         },
         {
           label: 'Total Responses',
@@ -941,10 +992,15 @@ function ModuleComparison({ rows }: { rows: ModuleRow[] }) {
       <Panel title="Overall Rating by Batch" icon={<BarChart3 />}>
         <div className="ad-comparison-list">
           {filtered.map(item => (
-            <div className="ad-comparison-item" key={`${item.batchCode}-${item.module}`}>
+            <div
+              className="ad-comparison-item"
+              key={`${item.batchCode}-${item.module}`}
+            >
               <div className="ad-comparison-top">
                 <strong>{item.batchCode}</strong>
-                <span>{item.trainer} · {format(item.averageOverall)} / 5</span>
+                <span>
+                  {item.trainer} · {format(item.averageOverall)} / 5
+                </span>
               </div>
               <ProgressBar
                 value={item.averageOverall / 5 * 100}
@@ -1053,8 +1109,7 @@ function TrainerProfile({
             {
               label: 'Teaching',
               value: format(trainer.averageTeaching),
-              icon: <Presentation />,
-              color: 'purple'
+              icon: <Presentation />
             },
             {
               label: 'Content',
@@ -1079,7 +1134,7 @@ function TrainerProfile({
           </Panel>
 
           <div className="ad-section-gap">
-            <Panel title="Performance by Batch and Module" icon={<Layers3 />}>
+            <Panel title="Performance by Batch and Module" icon={<Layers />}>
               <Table
                 columns={[
                   { key: 'batchCode', label: 'Batch' },
@@ -1162,7 +1217,7 @@ function NeedsAttention({
       <SectionHeading
         title="Needs Attention"
         subtitle="Review low-rated modules and document learner follow-ups"
-        icon={<MessageSquareWarning />}
+        icon={<AlertTriangle />}
         color="orange"
       />
 
@@ -1176,8 +1231,7 @@ function NeedsAttention({
         {
           label: 'Affected Batches',
           value: new Set(rows.map(item => item.batchCode)).size,
-          icon: <Layers3 />,
-          color: 'purple'
+          icon: <Layers />
         },
         {
           label: 'Follow-up Notes Drafted',
@@ -1370,7 +1424,9 @@ export default function AdminDashboard() {
         }
       } catch (err) {
         if (!controller.signal.aborted) {
-          setError(err instanceof Error ? err.message : 'Dashboard error.');
+          setError(
+            err instanceof Error ? err.message : 'Dashboard error.'
+          );
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -1451,6 +1507,7 @@ export default function AdminDashboard() {
               </button>
             ))}
           </nav>
+
           <div className="ad-sidebar-footer">
             <Clock3 size={14} />
             <span>Live feedback analytics</span>
@@ -1472,7 +1529,9 @@ export default function AdminDashboard() {
 
           {loading ? (
             <Panel title="Loading Dashboard" icon={<Activity />}>
-              <div className="ad-empty">Fetching the latest feedback statistics...</div>
+              <div className="ad-empty">
+                Fetching the latest feedback statistics...
+              </div>
             </Panel>
           ) : error ? (
             <Panel title="Unable to Load Dashboard" icon={<AlertTriangle />}>
@@ -1518,7 +1577,10 @@ export default function AdminDashboard() {
                   rows={attention.rows}
                   followups={followups}
                   onFollowupChange={(key, value) =>
-                    setFollowups(previous => ({ ...previous, [key]: value }))
+                    setFollowups(previous => ({
+                      ...previous,
+                      [key]: value
+                    }))
                   }
                 />
               )}
