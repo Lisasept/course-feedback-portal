@@ -406,13 +406,19 @@ function App() {
           <span className="brand-divider">/</span>{' '}
           <span className="brand-sub">Course Feedback</span>
         </div>
-        <button
-          className="mode-button"
-          type="button"
-          onClick={() => setDark((value) => !value)}
-        >
-          {dark ? '☀ Light mode' : '☾ Dark mode'}
-        </button>
+        <div className="header-actions">
+          <a className="admin-button" href="/admin">
+            🔐 Admin Login
+          </a>
+
+          <button
+            className="mode-button"
+            type="button"
+            onClick={() => setDark((value) => !value)}
+          >
+            {dark ? '☀ Light mode' : '☾ Dark mode'}
+          </button>
+        </div>
       </header>
 
       <div className="content">
