@@ -1,28 +1,11 @@
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  GraduationCap,
-  LayoutDashboard,
-  BarChart3,
-  ClipboardList,
-  Layers,
-  Presentation,
-  AlertTriangle,
-  ArrowLeft,
-  CalendarDays,
-  Clock3,
-  RefreshCw,
-  MessageSquare,
-  Users,
-  Star,
-  BookOpen,
-  Gauge,
-  TrendingUp,
-  Filter,
-  PieChart,
-  UserRound,
-  Activity,
-  Search
+  GraduationCap, LayoutDashboard, BarChart3, ClipboardList,
+  Layers, UserRound, AlertTriangle, ArrowLeft, RefreshCw,
+  Users, MessageSquare, Clock3, Star, BookOpen, TrendingUp,
+  PieChart, Search, Phone, CheckCircle2, Filter, Activity,
+  MessageCircle, CalendarDays
 } from 'lucide-react';
 import './AdminDashboard.css';
 
@@ -34,7 +17,7 @@ type Section =
   | 'Trainer Profile'
   | 'Needs Attention';
 
-type OverviewData = {
+type OverviewStats = {
   totalLearners: number;
   totalBatches: number;
   totalModules: number;
@@ -47,19 +30,19 @@ type OverviewData = {
   averageContent: number;
   averagePace: number;
   needsAttention: number;
+  rejectedRows?: number;
+  weeklyTrend?: Trend[];
 };
 
-type OverviewDetails = {
-  totalResponses: number;
-  rejectedRows: number;
-  weeklyTrend: {
-    week: string;
-    responses: number;
-    averageOverall: number;
-  }[];
+type Trend = {
+  week?: string;
+  month?: string;
+  label?: string;
+  responses?: number;
+  averageOverall: number;
 };
 
-type BatchRow = {
+type Batch = {
   batchCode: string;
   totalLearners: number;
   expectedFeedback: number;
@@ -69,144 +52,115 @@ type BatchRow = {
   averageOverall: number;
 };
 
-type ModuleRow = {
+type ModuleRecord = {
   batchCode: string;
-  course: string;
+  course?: string;
   module: string;
   trainer: string;
-  registeredLearners: number;
+  registeredLearners?: number;
   responses: number;
-  pending: number;
-  responseRate: number;
-  lowResponse: boolean;
+  pending?: number;
+  responseRate?: number;
+  lowResponse?: boolean;
+  averageOverall: number;
+  averageTeaching?: number;
+  averageContent?: number;
+  averagePace?: number;
+};
+
+type Learner = {
+  name?: string;
+  learnerName?: string;
+  phone?: string;
+  batchCode?: string;
+  module?: string;
+  email?: string;
+};
+
+type Trainer = {
+  trainer: string;
+  responses: number;
   averageOverall: number;
   averageTeaching: number;
   averageContent: number;
   averagePace: number;
+  breakdown?: ModuleRecord[];
+  comments?: string[];
 };
 
-type TrainerRow = {
-  trainer: string;
-  responses: number;
-  averageOverall: number;
-  averageTeaching: number;
-  averageContent: number;
-  averagePace: number;
-  breakdown: {
-    batchCode: string;
-    module: string;
-    responses: number;
-    averageOverall: number;
-  }[];
-};
-
-type TrainerTrend = {
-  trainer: string;
-  month: string;
-  responses: number;
-  averageOverall: number;
-};
-
-type AttentionRow = {
+type Attention = {
   batchCode: string;
   module: string;
-  trainer: string;
-  responses: number;
+  trainer?: string;
+  responses?: number;
   averageOverall: number;
-  responseRate: number;
-  status: string;
+  responseRate?: number;
+  comments?: string[];
 };
 
 type Followup = {
   status: string;
   reason: string;
-  notes: string;
+  note: string;
 };
 
-type DataRow = Record<string, unknown>;
+type DashboardResponse = {
+  success: boolean;
+  data?: unknown;
+  error?: string;
+};
 
-const navigation: {
+const navItems: {
   name: Section;
   icon: ReactNode;
   color: string;
 }[] = [
-  {
-    name: 'Overview',
-    icon: <LayoutDashboard />,
-    color: 'purple'
-  },
-  {
-    name: 'Batch Comparison',
-    icon: <BarChart3 />,
-    color: 'teal'
-  },
-  {
-    name: 'Pending Feedback',
-    icon: <ClipboardList />,
-    color: 'amber'
-  },
-  {
-    name: 'Module Comparison',
-    icon: <Layers />,
-    color: 'purple'
-  },
-  {
-    name: 'Trainer Profile',
-    icon: <Presentation />,
-    color: 'teal'
-  },
-  {
-    name: 'Needs Attention',
-    icon: <AlertTriangle />,
-    color: 'orange'
-  }
+  { name: 'Overview', icon: <LayoutDashboard />, color: 'purple' },
+  { name: 'Batch Comparison', icon: <BarChart3 />, color: 'teal' },
+  { name: 'Pending Feedback', icon: <ClipboardList />, color: 'yellow' },
+  { name: 'Module Comparison', icon: <Layers />, color: 'purple' },
+  { name: 'Trainer Profile', icon: <UserRound />, color: 'teal' },
+  { name: 'Needs Attention', icon: <AlertTriangle />, color: 'orange' }
 ];
-
-const sectionActions: Record<Section, string[]> = {
-  'Overview': [
-    'getDashboardOverview',
-    'getDashboardOverviewDetails'
-  ],
-  'Batch Comparison': [
-    'getDashboardBatchComparison',
-    'getDashboardBatchModules'
-  ],
-  'Pending Feedback': [
-    'getDashboardPendingFeedback'
-  ],
-  'Module Comparison': [
-    'getDashboardModuleComparison'
-  ],
-  'Trainer Profile': [
-    'getDashboardTrainerProfiles'
-  ],
-  'Needs Attention': [
-    'getDashboardNeedsAttention'
-  ]
-};
 
 const reasons = [
   'Difficulty understanding the topic',
   'Teaching methodology',
   'Course content',
-  'Pace of sessions',
+  'Session pace',
   'Technical or scheduling issue',
   'Other'
 ];
 
-function format(value: number, digits = 2) {
-  return Number.isFinite(value) ? value.toFixed(digits) : '—';
+const num = (value: number | undefined, digits = 2) =>
+  typeof value === 'number' && Number.isFinite(value)
+    ? value.toFixed(digits)
+    : '—';
+
+const percent = (value: number | undefined) =>
+  `${num(value, 1)}%`;
+
+const unique = (items: string[]) =>
+  [...new Set(items.filter(Boolean))].sort();
+
+const attentionKey = (item: Attention) =>
+  `${item.batchCode}|${item.module}`;
+
+function extractRows<T>(data: unknown, keys: string[]): T[] {
+  if (Array.isArray(data)) return data as T[];
+  if (data && typeof data === 'object') {
+    const record = data as Record<string, unknown>;
+    for (const key of keys) {
+      if (Array.isArray(record[key])) return record[key] as T[];
+    }
+  }
+  return [];
 }
 
-function percentage(value: number) {
-  return `${format(value, 1)}%`;
-}
-
-function unique(values: string[]) {
-  return [...new Set(values)].sort();
-}
-
-async function fetchDashboard(action: string, signal: AbortSignal) {
+async function requestDashboard(
+  action: string,
+  signal: AbortSignal
+): Promise<unknown> {
   const response = await fetch('/api/dashboard', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -214,16 +168,21 @@ async function fetchDashboard(action: string, signal: AbortSignal) {
     signal
   });
 
-  const result = await response.json();
+  let result: DashboardResponse;
+  try {
+    result = await response.json() as DashboardResponse;
+  } catch {
+    throw new Error('Dashboard server returned an invalid response.');
+  }
 
-  if (!response.ok || result.success !== true || !result.data) {
-    throw new Error(result.error || 'Could not load dashboard data.');
+  if (!response.ok || !result.success) {
+    throw new Error(result.error || `Unable to load ${action}.`);
   }
 
   return result.data;
 }
 
-function SectionHeading({
+function Heading({
   title,
   subtitle,
   icon,
@@ -235,14 +194,31 @@ function SectionHeading({
   color?: string;
 }) {
   return (
-    <div className="ad-section-heading">
-      <div className={`ad-section-heading-icon ad-tone-${color}`}>
-        {icon}
-      </div>
+    <div className="v-head">
+      <div className={`v-head-icon v-${color}`}>{icon}</div>
       <div>
         <h1>{title}</h1>
-        <p>{subtitle}</p>
+        <p className="v-live">
+          <span className="v-live-dot" />
+          {subtitle}
+        </p>
       </div>
+    </div>
+  );
+}
+
+function Card({
+  children,
+  color = 'purple',
+  className = ''
+}: {
+  children: ReactNode;
+  color?: string;
+  className?: string;
+}) {
+  return (
+    <div className={`v-card v-card-${color} ${className}`}>
+      {children}
     </div>
   );
 }
@@ -250,53 +226,89 @@ function SectionHeading({
 function Panel({
   title,
   icon,
-  children
+  children,
+  color = 'purple'
 }: {
   title: string;
-  icon?: ReactNode;
+  icon: ReactNode;
   children: ReactNode;
+  color?: string;
 }) {
   return (
-    <section className="ad-panel ad-panel-new">
-      <div className="ad-panel-heading-new">
-        <div className="ad-panel-heading-left">
-          {icon && <span className="ad-panel-heading-icon">{icon}</span>}
-          <h2>{title}</h2>
-        </div>
-      </div>
+    <Card color={color}>
+      <h2 className="v-panel-title">
+        <span className="v-panel-icon">{icon}</span>
+        {title}
+      </h2>
       {children}
-    </section>
+    </Card>
   );
 }
 
-function StatCard({
+function Sparkline({
+  color,
+  downward = false
+}: {
+  color: string;
+  downward?: boolean;
+}) {
+  return (
+    <svg className="v-spark" viewBox="0 0 110 28" preserveAspectRatio="none">
+      <polyline
+        fill="none"
+        stroke={color}
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        points={
+          downward
+            ? '0,3 18,8 37,6 56,16 77,17 110,25'
+            : '0,25 18,19 37,22 56,12 77,14 110,3'
+        }
+      />
+    </svg>
+  );
+}
+
+function Metric({
   label,
   value,
   icon,
   color = 'purple',
-  description
+  subtitle,
+  downward = false
 }: {
   label: string;
   value: string | number;
   icon: ReactNode;
   color?: string;
-  description?: string;
+  subtitle?: string;
+  downward?: boolean;
 }) {
+  const colors: Record<string, string> = {
+    purple: '#a855f7',
+    teal: '#14d1c4',
+    yellow: '#fbbf24',
+    orange: '#fb923c'
+  };
+
   return (
-    <div className={`ad-stat-card ad-stat-${color}`}>
-      <div className="ad-stat-top">
+    <Card color={color} className="v-metric">
+      <div className="v-metric-top">
         <span>{label}</span>
-        <div className={`ad-stat-icon ad-tone-${color}`}>
-          {icon}
-        </div>
+        <span className={`v-metric-icon v-${color}`}>{icon}</span>
       </div>
-      <strong>{value}</strong>
-      {description && <small>{description}</small>}
-    </div>
+      <div>
+        <strong className="v-metric-value">{value}</strong>
+        {subtitle
+          ? <small className="v-muted">{subtitle}</small>
+          : <Sparkline color={colors[color]} downward={downward} />}
+      </div>
+    </Card>
   );
 }
 
-function StatGrid({
+function MetricGrid({
   items
 }: {
   items: {
@@ -304,43 +316,52 @@ function StatGrid({
     value: string | number;
     icon: ReactNode;
     color?: string;
-    description?: string;
+    subtitle?: string;
+    downward?: boolean;
   }[];
 }) {
   return (
-    <div className="ad-stat-grid">
-      {items.map(item => (
-        <StatCard key={item.label} {...item} />
-      ))}
+    <div className="v-metric-grid">
+      {items.map(item => <Metric key={item.label} {...item} />)}
     </div>
   );
 }
 
-function ProgressBar({
+function Progress({
   value,
   color = 'teal',
-  showValue = true
+  segmented = false
 }: {
   value: number;
   color?: string;
-  showValue?: boolean;
+  segmented?: boolean;
 }) {
-  const safe = Math.max(0, Math.min(100, value));
+  const safe = Math.max(0, Math.min(100, value || 0));
+
+  if (segmented) {
+    return (
+      <div className={`v-segments v-segments-${color}`}>
+        {Array.from({ length: 40 }, (_, index) => (
+          <span
+            key={index}
+            className={index < Math.round(safe / 2.5) ? 'filled' : ''}
+          />
+        ))}
+      </div>
+    );
+  }
 
   return (
-    <div className="ad-progress-wrap">
-      <div className="ad-progress-track">
-        <div
-          className={`ad-progress-fill ad-progress-${color}`}
-          style={{ width: `${safe}%` }}
-        />
-      </div>
-      {showValue && <span>{percentage(value)}</span>}
+    <div className="v-track">
+      <div
+        className={`v-fill v-fill-${color}`}
+        style={{ width: `${safe}%` }}
+      />
     </div>
   );
 }
 
-function RatingBar({
+function Rating({
   label,
   value,
   color = 'purple'
@@ -350,14 +371,13 @@ function RatingBar({
   color?: string;
 }) {
   return (
-    <div className="ad-rating-line-new">
+    <div className="v-rating-row">
       <span>{label}</span>
-      <ProgressBar
-        value={value / 5 * 100}
-        color={color}
-        showValue={false}
-      />
-      <strong>{format(value)}</strong>
+      <div className="v-rating-track">
+        <Progress value={value / 5 * 100} color={color} />
+        <span className="v-goal-marker" />
+      </div>
+      <strong>{num(value)}</strong>
     </div>
   );
 }
@@ -371,59 +391,36 @@ function Donut({
 }) {
   const total = received + pending;
   const completion = total ? received / total : 0;
-  const radius = 65;
-  const circumference = 2 * Math.PI * radius;
+  const circumference = 2 * Math.PI * 80;
 
   return (
-    <div className="ad-donut-layout">
-      <div className="ad-donut">
-        <svg viewBox="0 0 180 180" aria-label="Feedback completion chart">
+    <div className="v-donut-layout">
+      <div className="v-donut">
+        <svg viewBox="0 0 200 200" role="img" aria-label="Feedback completion">
           <circle
-            cx="90"
-            cy="90"
-            r={radius}
-            fill="none"
-            stroke="#30273f"
-            strokeWidth="21"
+            cx="100" cy="100" r="80"
+            stroke="#14d1c4" strokeWidth="26" fill="none"
           />
           <circle
-            cx="90"
-            cy="90"
-            r={radius}
-            fill="none"
-            stroke="#a855f7"
-            strokeWidth="21"
+            className="v-donut-arc"
+            cx="100" cy="100" r="80"
+            stroke="#a855f7" strokeWidth="26" fill="none"
             strokeDasharray={`${completion * circumference} ${circumference}`}
-            transform="rotate(-90 90 90)"
-          />
-          <circle
-            cx="90"
-            cy="90"
-            r={radius}
-            fill="none"
-            stroke="#14d1c4"
-            strokeWidth="21"
-            strokeDasharray={`${(1 - completion) * circumference} ${circumference}`}
-            strokeDashoffset={-completion * circumference}
-            transform="rotate(-90 90 90)"
+            transform="rotate(-90 100 100)"
           />
         </svg>
-
-        <div className="ad-donut-center">
-          <strong>{percentage(completion * 100)}</strong>
+        <div className="v-donut-label">
+          <strong>{percent(completion * 100)}</strong>
           <span>Completed</span>
         </div>
       </div>
-
-      <div className="ad-donut-legend">
+      <div className="v-donut-legend">
         <div>
-          <i className="ad-dot-purple" />
-          <span>Received</span>
+          <span><i className="v-dot-purple" />Received</span>
           <strong>{received}</strong>
         </div>
         <div>
-          <i className="ad-dot-teal" />
-          <span>Pending</span>
+          <span><i className="v-dot-teal" />Pending</span>
           <strong>{pending}</strong>
         </div>
       </div>
@@ -431,67 +428,45 @@ function Donut({
   );
 }
 
-function TrendChart({
-  points
-}: {
-  points: {
-    label: string;
-    value: number;
-    count: number;
-  }[];
-}) {
-  if (!points.length) {
-    return <div className="ad-empty">No dated feedback available yet.</div>;
+function TrendChart({ rows }: { rows: Trend[] }) {
+  if (!rows.length) {
+    return (
+      <div className="v-empty">
+        Weekly rating data is not available from the current endpoint.
+      </div>
+    );
   }
 
-  const width = 740;
-  const height = 225;
-  const left = 40;
-  const right = 20;
-  const top = 18;
-  const bottom = 42;
+  const sorted = [...rows].sort((a, b) =>
+    String(a.week || a.month || a.label || '')
+      .localeCompare(String(b.week || b.month || b.label || ''))
+  );
 
+  const width = 720;
+  const height = 210;
   const x = (index: number) =>
-    left + index * (width - left - right) / Math.max(1, points.length - 1);
+    45 + index * 650 / Math.max(1, sorted.length - 1);
+  const y = (value: number) => 175 - value / 5 * 150;
 
-  const y = (value: number) =>
-    top + (5 - value) * (height - top - bottom) / 5;
-
-  const path = points
-    .map((point, index) =>
-      `${index === 0 ? 'M' : 'L'} ${x(index)} ${y(point.value)}`
-    )
-    .join(' ');
+  const path = sorted.map((item, index) =>
+    `${index === 0 ? 'M' : 'L'} ${x(index)} ${y(item.averageOverall)}`
+  ).join(' ');
 
   return (
-    <div className="ad-trend-chart">
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        role="img"
-        aria-label="Rating trend"
-      >
+    <div className="v-chart-scroll">
+      <svg viewBox={`0 0 ${width} ${height}`} className="v-line-chart">
         {[1, 2, 3, 4, 5].map(value => (
           <g key={value}>
             <line
-              x1={left}
-              x2={width - right}
-              y1={y(value)}
-              y2={y(value)}
-              stroke="rgba(167,139,250,.18)"
-              strokeDasharray="4 5"
+              x1="45" x2="700" y1={y(value)} y2={y(value)}
+              stroke="rgba(255,255,255,.12)"
+              strokeDasharray="4 6"
             />
-            <text
-              x={left - 12}
-              y={y(value) + 4}
-              fill="#aaa4ba"
-              fontSize="12"
-              textAnchor="end"
-            >
+            <text x="30" y={y(value) + 4} fill="#aaa5bd" fontSize="12">
               {value}
             </text>
           </g>
         ))}
-
         <path
           d={path}
           fill="none"
@@ -500,32 +475,22 @@ function TrendChart({
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-
-        {points.map((point, index) => (
-          <g key={`${point.label}-${index}`}>
+        {sorted.map((item, index) => (
+          <g key={index}>
             <circle
-              cx={x(index)}
-              cy={y(point.value)}
-              r="5"
-              fill="#a855f7"
-              stroke="#100d1c"
-              strokeWidth="2"
+              cx={x(index)} cy={y(item.averageOverall)} r="5"
+              fill="#a855f7" stroke="#08070f" strokeWidth="2"
             >
               <title>
-                {`${point.label}: ${format(point.value)} / 5 (${point.count} responses)`}
+                {`${item.week || item.month || item.label}: ${num(item.averageOverall)}`}
               </title>
             </circle>
-
-            {(points.length <= 8 ||
-              index % Math.ceil(points.length / 8) === 0) && (
+            {(sorted.length <= 8 || index % Math.ceil(sorted.length / 8) === 0) && (
               <text
-                x={x(index)}
-                y={height - 12}
-                fill="#aaa4ba"
-                fontSize="11"
-                textAnchor="middle"
+                x={x(index)} y="203"
+                textAnchor="middle" fontSize="11" fill="#aaa5bd"
               >
-                {point.label.slice(5)}
+                {String(item.week || item.month || item.label || '').slice(-8)}
               </text>
             )}
           </g>
@@ -535,70 +500,24 @@ function TrendChart({
   );
 }
 
-function Table({
-  columns,
-  rows
-}: {
-  columns: {
-    label: string;
-    key: string;
-    render?: (row: DataRow) => ReactNode;
-  }[];
-  rows: DataRow[];
-}) {
-  if (!rows.length) {
-    return <div className="ad-empty">No matching records found.</div>;
-  }
-
-  return (
-    <div className="ad-table-scroll">
-      <table className="ad-data-table">
-        <thead>
-          <tr>
-            {columns.map(column => (
-              <th key={column.key}>{column.label}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, index) => (
-            <tr key={index}>
-              {columns.map(column => (
-                <td key={column.key}>
-                  {column.render
-                    ? column.render(row)
-                    : String(row[column.key] ?? '—')}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function Select({
+function SelectBox({
   value,
   onChange,
   options,
-  allLabel,
-  ariaLabel
+  all
 }: {
   value: string;
   onChange: (value: string) => void;
   options: string[];
-  allLabel?: string;
-  ariaLabel: string;
+  all?: string;
 }) {
   return (
     <select
-      className="ad-select-new"
-      aria-label={ariaLabel}
+      className="v-select"
       value={value}
       onChange={event => onChange(event.target.value)}
     >
-      {allLabel && <option value="All">{allLabel}</option>}
+      {all && <option value="All">{all}</option>}
       {options.map(option => (
         <option key={option} value={option}>{option}</option>
       ))}
@@ -606,27 +525,33 @@ function Select({
   );
 }
 
+function Empty({ message }: { message: string }) {
+  return <div className="v-empty">{message}</div>;
+}
+
 function Overview({
   stats,
   details
 }: {
-  stats: OverviewData;
-  details: OverviewDetails;
+  stats: OverviewStats;
+  details: {
+    rejectedRows?: number;
+    weeklyTrend?: Trend[];
+  } | null;
 }) {
   return (
     <>
-      <SectionHeading
+      <Heading
         title="Dashboard Overview"
         subtitle="Course feedback at a glance"
         icon={<LayoutDashboard />}
       />
 
-      <StatGrid items={[
+      <MetricGrid items={[
         {
           label: 'Total Responses',
           value: stats.receivedFeedback,
-          icon: <MessageSquare />,
-          color: 'purple'
+          icon: <MessageSquare />
         },
         {
           label: 'Registered Learners',
@@ -638,55 +563,37 @@ function Overview({
           label: 'Pending Responses',
           value: stats.pendingFeedback,
           icon: <Clock3 />,
-          color: 'amber'
+          color: 'yellow',
+          downward: true
         },
         {
           label: 'Average Rating',
-          value: format(stats.averageOverall),
+          value: num(stats.averageOverall),
           icon: <Star />,
-          color: 'purple',
-          description: 'Out of 5'
+          subtitle: 'Out of 5 ★★★★☆'
         }
       ]} />
 
-      <div className="ad-content-grid">
+      <div className="v-two">
         <Panel title="Feedback Completion" icon={<PieChart />}>
           <Donut
             received={stats.receivedFeedback}
             pending={stats.pendingFeedback}
           />
         </Panel>
-
-        <Panel title="Average Ratings" icon={<Star />}>
-          <div className="ad-rating-list">
-            <RatingBar label="Teaching" value={stats.averageTeaching} />
-            <RatingBar
-              label="Content"
-              value={stats.averageContent}
-              color="teal"
-            />
-            <RatingBar label="Pace" value={stats.averagePace} />
-            <RatingBar
-              label="Overall"
-              value={stats.averageOverall}
-              color="teal"
-            />
+        <Panel title="Average Ratings" icon={<Star />} color="teal">
+          <div className="v-ratings">
+            <Rating label="Teaching" value={stats.averageTeaching} />
+            <Rating label="Content" value={stats.averageContent} color="teal" />
+            <Rating label="Pace" value={stats.averagePace} />
+            <Rating label="Overall" value={stats.averageOverall} color="teal" />
           </div>
+          <div className="v-goal-text">Goal 4.0</div>
         </Panel>
       </div>
 
-      <div className="ad-section-gap">
-        <Panel title="Weekly Rating Trend" icon={<TrendingUp />}>
-          <TrendChart points={details.weeklyTrend.map(item => ({
-            label: item.week,
-            value: item.averageOverall,
-            count: item.responses
-          }))} />
-        </Panel>
-      </div>
-
-      <div className="ad-section-gap">
-        <StatGrid items={[
+      <div className="v-space">
+        <MetricGrid items={[
           {
             label: 'Total Batches',
             value: stats.totalBatches,
@@ -706,12 +613,20 @@ function Overview({
           },
           {
             label: 'Rejected Rows',
-            value: details.rejectedRows,
+            value: details?.rejectedRows ?? stats.rejectedRows ?? '—',
             icon: <ClipboardList />,
-            color: 'amber'
+            color: 'yellow'
           }
         ]} />
       </div>
+
+      {(details?.weeklyTrend?.length || stats.weeklyTrend?.length) ? (
+        <div className="v-space">
+          <Panel title="Weekly Rating Trend" icon={<TrendingUp />}>
+            <TrendChart rows={details?.weeklyTrend || stats.weeklyTrend || []} />
+          </Panel>
+        </div>
+      ) : null}
     </>
   );
 }
@@ -720,27 +635,41 @@ function BatchComparison({
   batches,
   modules
 }: {
-  batches: BatchRow[];
-  modules: ModuleRow[];
+  batches: Batch[];
+  modules: ModuleRecord[];
 }) {
-  const [batch, setBatch] = useState('All');
-  const [module, setModule] = useState('All');
+  const [filter, setFilter] = useState<'all' | 'low' | 'good'>('all');
+  const [sort, setSort] = useState<'completion' | 'name'>('completion');
+  const [selectedBatch, setSelectedBatch] = useState('All');
 
-  const filtered = modules.filter(item =>
-    (batch === 'All' || item.batchCode === batch) &&
-    (module === 'All' || item.module === module)
-  );
+  const filtered = useMemo(() => {
+    const result = batches.filter(batch =>
+      filter === 'all' ||
+      (filter === 'low' && batch.completionRate < 50) ||
+      (filter === 'good' && batch.completionRate >= 70)
+    );
+    return result.sort((a, b) =>
+      sort === 'name'
+        ? a.batchCode.localeCompare(b.batchCode)
+        : b.completionRate - a.completionRate
+    );
+  }, [batches, filter, sort]);
+
+  const low = batches.filter(batch => batch.completionRate < 50);
+  const lowest = [...batches].sort(
+    (a, b) => a.completionRate - b.completionRate
+  )[0];
 
   return (
     <>
-      <SectionHeading
+      <Heading
         title="Batch Comparison"
         subtitle="Compare feedback performance across batches and modules"
         icon={<BarChart3 />}
         color="teal"
       />
 
-      <StatGrid items={[
+      <MetricGrid items={[
         {
           label: 'Total Batches',
           value: batches.length,
@@ -748,300 +677,377 @@ function BatchComparison({
         },
         {
           label: 'Total Responses',
-          value: batches.reduce(
-            (sum, item) => sum + item.receivedFeedback, 0
-          ),
+          value: batches.reduce((sum, b) => sum + b.receivedFeedback, 0),
           icon: <MessageSquare />,
           color: 'teal'
         },
         {
           label: 'Pending Feedback',
-          value: batches.reduce(
-            (sum, item) => sum + item.pendingFeedback, 0
-          ),
+          value: batches.reduce((sum, b) => sum + b.pendingFeedback, 0),
           icon: <Clock3 />,
-          color: 'amber'
+          color: 'yellow'
         },
         {
-          label: 'Low Response Modules',
-          value: modules.filter(item => item.lowResponse).length,
+          label: modules.length
+            ? 'Low Response Modules'
+            : 'Low Response Batches',
+          value: modules.length
+            ? modules.filter(m => (m.responseRate ?? 100) < 50).length
+            : low.length,
           icon: <AlertTriangle />,
           color: 'orange'
         }
       ]} />
 
-      <Panel title="Batch Completion" icon={<BarChart3 />}>
-        <div className="ad-comparison-list">
-          {batches.map(item => (
-            <div className="ad-comparison-item" key={item.batchCode}>
-              <div className="ad-comparison-top">
-                <strong>{item.batchCode}</strong>
-                <span>
-                  {item.receivedFeedback} / {item.expectedFeedback} responses
-                </span>
-              </div>
-              <ProgressBar
-                value={item.completionRate}
-                color={item.completionRate < 50 ? 'orange' : 'teal'}
-              />
-            </div>
-          ))}
-        </div>
-      </Panel>
-
-      <div className="ad-section-gap">
-        <Panel title="Batch and Module Details" icon={<Filter />}>
-          <div className="ad-filter-row">
-            <Select
-              value={batch}
-              onChange={setBatch}
-              options={batches.map(item => item.batchCode)}
-              allLabel="All Batches"
-              ariaLabel="Select batch"
-            />
-            <Select
-              value={module}
-              onChange={setModule}
-              options={unique(modules.map(item => item.module))}
-              allLabel="All Modules"
-              ariaLabel="Select module"
-            />
+      <div className="v-space">
+        <Panel title="Batch Completion" icon={<BarChart3 />}>
+          <div className="v-filter-row">
+            {([
+              ['all', 'All'],
+              ['low', 'Needs a push'],
+              ['good', 'On track']
+            ] as const).map(([value, label]) => (
+              <button
+                key={value}
+                className={`v-chip ${filter === value ? 'active' : ''}`}
+                onClick={() => setFilter(value)}
+              >
+                {label}
+              </button>
+            ))}
+            <select
+              className="v-select v-sort"
+              value={sort}
+              onChange={event =>
+                setSort(event.target.value as 'completion' | 'name')
+              }
+            >
+              <option value="completion">Sort: completion</option>
+              <option value="name">Sort: name</option>
+            </select>
           </div>
 
-          <Table
-            columns={[
-              { key: 'batchCode', label: 'Batch' },
-              { key: 'module', label: 'Module' },
-              { key: 'trainer', label: 'Trainer' },
-              { key: 'responses', label: 'Responses' },
-              {
-                key: 'responseRate',
-                label: 'Response Rate',
-                render: row => (
-                  <ProgressBar value={Number(row.responseRate)} />
-                )
-              },
-              {
-                key: 'averageOverall',
-                label: 'Rating',
-                render: row => format(Number(row.averageOverall))
-              },
-              {
-                key: 'lowResponse',
-                label: 'Status',
-                render: row => Boolean(row.lowResponse)
-                  ? (
-                    <span className="ad-status-pill ad-pill-warning">
-                      Low Response
+          {filtered.length ? filtered.map((batch, index) => {
+            const color = batch.completionRate < 50
+              ? 'orange'
+              : batch.completionRate >= 70
+                ? 'teal'
+                : 'purple';
+
+            return (
+              <div className="v-batch-row" key={batch.batchCode}>
+                <div className="v-batch-top">
+                  <div className="v-batch-name">
+                    <span className="v-rank">{index + 1}</span>
+                    <strong>{batch.batchCode}</strong>
+                    <span className={`v-tag v-tag-${color}`}>
+                      {batch.completionRate < 50
+                        ? 'Needs a push'
+                        : batch.completionRate >= 70
+                          ? 'On track'
+                          : 'Building'}
                     </span>
-                  )
-                  : (
-                    <span className="ad-status-pill ad-pill-success">
-                      On Track
-                    </span>
-                  )
-              }
-            ]}
-            rows={filtered as unknown as DataRow[]}
-          />
+                  </div>
+                  <span className="v-muted">
+                    {batch.receivedFeedback} / {batch.expectedFeedback} responses
+                  </span>
+                </div>
+                <div className="v-batch-progress">
+                  <Progress
+                    value={batch.completionRate}
+                    color={color}
+                    segmented
+                  />
+                  <strong>{percent(batch.completionRate)}</strong>
+                </div>
+              </div>
+            );
+          }) : <Empty message="No batches match this filter." />}
+
+          {lowest && (
+            <div className="v-alert-note">
+              <AlertTriangle size={18} />
+              <span>
+                <strong>{lowest.batchCode}</strong> has the lowest completion
+                rate at {percent(lowest.completionRate)}. A reminder to
+                learners may help improve participation.
+              </span>
+            </div>
+          )}
         </Panel>
       </div>
+
+      {modules.length > 0 && (
+        <div className="v-space">
+          <Panel title="Module Response Rates" icon={<Filter />} color="teal">
+            <div className="v-filter-row">
+              <SelectBox
+                value={selectedBatch}
+                onChange={setSelectedBatch}
+                options={unique(modules.map(m => m.batchCode))}
+                all="All Batches"
+              />
+            </div>
+            <div className="v-table-wrap">
+              <table className="v-table">
+                <thead>
+                  <tr>
+                    <th>Batch</th>
+                    <th>Module</th>
+                    <th>Trainer</th>
+                    <th>Responses</th>
+                    <th>Response Rate</th>
+                    <th>Overall Rating</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {modules
+                    .filter(m =>
+                      selectedBatch === 'All' || m.batchCode === selectedBatch
+                    )
+                    .map((m, index) => (
+                      <tr key={index}>
+                        <td>{m.batchCode}</td>
+                        <td>{m.module}</td>
+                        <td>{m.trainer}</td>
+                        <td>{m.responses}</td>
+                        <td>
+                          <span className={
+                            (m.responseRate ?? 100) < 50
+                              ? 'v-warning'
+                              : 'v-success'
+                          }>
+                            {percent(m.responseRate)}
+                          </span>
+                        </td>
+                        <td>{num(m.averageOverall)}</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+        </div>
+      )}
     </>
   );
 }
 
-function PendingFeedback({ rows }: { rows: ModuleRow[] }) {
+function PendingFeedback({
+  rows,
+  learners
+}: {
+  rows: ModuleRecord[];
+  learners: Learner[];
+}) {
   const [batch, setBatch] = useState('All');
   const [module, setModule] = useState('All');
 
-  const filtered = rows.filter(item =>
-    (batch === 'All' || item.batchCode === batch) &&
-    (module === 'All' || item.module === module)
+  const filtered = rows.filter(row =>
+    (batch === 'All' || row.batchCode === batch) &&
+    (module === 'All' || row.module === module)
+  );
+
+  const filteredLearners = learners.filter(learner =>
+    (batch === 'All' || learner.batchCode === batch) &&
+    (module === 'All' || learner.module === module)
   );
 
   return (
     <>
-      <SectionHeading
+      <Heading
         title="Pending Feedback"
-        subtitle="Track outstanding feedback and prioritize coordinator follow-ups"
+        subtitle="Identify pending responses and plan coordinator follow-ups"
         icon={<ClipboardList />}
-        color="amber"
+        color="yellow"
       />
 
-      <StatGrid items={[
+      <MetricGrid items={[
         {
-          label: 'Outstanding Responses',
-          value: filtered.reduce((sum, item) => sum + item.pending, 0),
+          label: 'Pending Responses',
+          value: filtered.reduce((sum, row) => sum + (row.pending || 0), 0),
           icon: <Clock3 />,
-          color: 'amber'
+          color: 'yellow'
         },
         {
-          label: 'Batch-Module Combinations',
+          label: 'Batch-Module Assignments',
           value: filtered.length,
           icon: <Layers />
         },
         {
-          label: 'Low Response Combinations',
-          value: filtered.filter(item => item.responseRate < 50).length,
+          label: 'Low Response Modules',
+          value: filtered.filter(row => (row.responseRate ?? 100) < 50).length,
           icon: <AlertTriangle />,
           color: 'orange'
         }
       ]} />
 
       <Panel title="Pending Feedback Details" icon={<Search />}>
-        <div className="ad-filter-row">
-          <Select
+        <div className="v-filter-row">
+          <SelectBox
             value={batch}
             onChange={setBatch}
-            options={unique(rows.map(item => item.batchCode))}
-            allLabel="All Batches"
-            ariaLabel="Filter batch"
+            options={unique(rows.map(row => row.batchCode))}
+            all="All Batches"
           />
-          <Select
+          <SelectBox
             value={module}
             onChange={setModule}
-            options={unique(rows.map(item => item.module))}
-            allLabel="All Modules"
-            ariaLabel="Filter module"
+            options={unique(rows.map(row => row.module))}
+            all="All Modules"
           />
         </div>
 
-        <Table
-          columns={[
-            { key: 'batchCode', label: 'Batch' },
-            { key: 'module', label: 'Module' },
-            { key: 'trainer', label: 'Trainer' },
-            { key: 'registeredLearners', label: 'Registered' },
-            { key: 'responses', label: 'Submitted' },
-            {
-              key: 'pending',
-              label: 'Pending',
-              render: row => (
-                <strong className="ad-warning-number">
-                  {String(row.pending)}
-                </strong>
-              )
-            },
-            {
-              key: 'responseRate',
-              label: 'Response Rate',
-              render: row => (
-                <ProgressBar value={Number(row.responseRate)} />
-              )
-            }
-          ]}
-          rows={filtered as unknown as DataRow[]}
-        />
+        {filtered.length ? (
+          <div className="v-table-wrap">
+            <table className="v-table">
+              <thead>
+                <tr>
+                  <th>Batch</th>
+                  <th>Module</th>
+                  <th>Trainer</th>
+                  <th>Submitted</th>
+                  <th>Pending</th>
+                  <th>Response Rate</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((row, index) => (
+                  <tr key={index}>
+                    <td>{row.batchCode}</td>
+                    <td>{row.module}</td>
+                    <td>{row.trainer}</td>
+                    <td>{row.responses}</td>
+                    <td className="v-warning">{row.pending ?? '—'}</td>
+                    <td>{percent(row.responseRate)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty message="No pending feedback records found." />
+        )}
       </Panel>
 
-      <p className="ad-help-text">
-        Individual learner contact details require secure administrator access.
-      </p>
+      {filteredLearners.length > 0 && (
+        <div className="v-space">
+          <Panel title="Learner Follow-up List" icon={<Phone />} color="teal">
+            <div className="v-table-wrap">
+              <table className="v-table">
+                <thead>
+                  <tr>
+                    <th>Learner</th>
+                    <th>Batch</th>
+                    <th>Module</th>
+                    <th>Phone</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredLearners.map((learner, index) => (
+                    <tr key={index}>
+                      <td>{learner.name || learner.learnerName || '—'}</td>
+                      <td>{learner.batchCode || '—'}</td>
+                      <td>{learner.module || '—'}</td>
+                      <td>{learner.phone || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+        </div>
+      )}
     </>
   );
 }
 
-function ModuleComparison({ rows }: { rows: ModuleRow[] }) {
-  const modules = unique(rows.map(item => item.module));
-  const [selected, setSelected] = useState(modules[0] || '');
-  const filtered = rows.filter(item => item.module === selected);
+function ModuleComparison({ rows }: { rows: ModuleRecord[] }) {
+  const modules = unique(rows.map(row => row.module));
+  const [selected, setSelected] = useState('');
+  const module = selected || modules[0] || '';
+  const filtered = rows.filter(row => row.module === module);
 
   return (
     <>
-      <SectionHeading
+      <Heading
         title="Module Comparison"
-        subtitle="Compare how the same module performs across batches"
+        subtitle="Compare the same module across different batches"
         icon={<Layers />}
       />
 
-      <div className="ad-compact-selector">
-        <div className="ad-selector-icon ad-tone-purple">
-          <BookOpen />
-        </div>
+      <div className="v-selector-card">
+        <span className="v-selector-icon v-purple"><BookOpen /></span>
         <div>
-          <span>Selected Module</span>
-          <Select
-            value={selected}
-            onChange={setSelected}
-            options={modules}
-            ariaLabel="Select module"
-          />
+          <span className="v-muted">Select Module</span>
+          <SelectBox value={module} onChange={setSelected} options={modules} />
         </div>
       </div>
 
-      <StatGrid items={[
+      <MetricGrid items={[
         {
-          label: 'Batches Studying Module',
+          label: 'Batches',
           value: filtered.length,
           icon: <Layers />
         },
         {
-          label: 'Total Responses',
-          value: filtered.reduce((sum, item) => sum + item.responses, 0),
+          label: 'Responses',
+          value: filtered.reduce((sum, row) => sum + row.responses, 0),
           icon: <MessageSquare />,
           color: 'teal'
         },
         {
           label: 'Trainers',
-          value: new Set(filtered.map(item => item.trainer)).size,
-          icon: <Presentation />,
-          color: 'amber'
+          value: new Set(filtered.map(row => row.trainer)).size,
+          icon: <Users />,
+          color: 'yellow'
         }
       ]} />
 
       <Panel title="Overall Rating by Batch" icon={<BarChart3 />}>
-        <div className="ad-comparison-list">
-          {filtered.map(item => (
-            <div
-              className="ad-comparison-item"
-              key={`${item.batchCode}-${item.module}`}
-            >
-              <div className="ad-comparison-top">
-                <strong>{item.batchCode}</strong>
-                <span>
-                  {item.trainer} · {format(item.averageOverall)} / 5
-                </span>
-              </div>
-              <ProgressBar
-                value={item.averageOverall / 5 * 100}
-                color="purple"
-                showValue={false}
-              />
+        {filtered.map((row, index) => (
+          <div className="v-comparison-row" key={index}>
+            <div className="v-batch-top">
+              <strong>{row.batchCode}</strong>
+              <span className="v-muted">
+                {row.trainer} · {num(row.averageOverall)} / 5
+              </span>
             </div>
-          ))}
-        </div>
+            <Progress value={row.averageOverall / 5 * 100} color="purple" />
+          </div>
+        ))}
       </Panel>
 
-      <div className="ad-section-gap">
-        <Panel title="Detailed Ratings" icon={<Star />}>
-          <Table
-            columns={[
-              { key: 'batchCode', label: 'Batch' },
-              { key: 'trainer', label: 'Trainer' },
-              { key: 'responses', label: 'Responses' },
-              {
-                key: 'averageOverall',
-                label: 'Overall',
-                render: row => format(Number(row.averageOverall))
-              },
-              {
-                key: 'averageTeaching',
-                label: 'Teaching',
-                render: row => format(Number(row.averageTeaching))
-              },
-              {
-                key: 'averageContent',
-                label: 'Content',
-                render: row => format(Number(row.averageContent))
-              },
-              {
-                key: 'averagePace',
-                label: 'Pace',
-                render: row => format(Number(row.averagePace))
-              }
-            ]}
-            rows={filtered as unknown as DataRow[]}
-          />
+      <div className="v-space">
+        <Panel title="Detailed Ratings" icon={<Star />} color="teal">
+          <div className="v-table-wrap">
+            <table className="v-table">
+              <thead>
+                <tr>
+                  <th>Batch</th>
+                  <th>Trainer</th>
+                  <th>Responses</th>
+                  <th>Overall</th>
+                  <th>Teaching</th>
+                  <th>Content</th>
+                  <th>Pace</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((row, index) => (
+                  <tr key={index}>
+                    <td>{row.batchCode}</td>
+                    <td>{row.trainer}</td>
+                    <td>{row.responses}</td>
+                    <td>{num(row.averageOverall)}</td>
+                    <td>{num(row.averageTeaching)}</td>
+                    <td>{num(row.averageContent)}</td>
+                    <td>{num(row.averagePace)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </Panel>
       </div>
     </>
@@ -1052,109 +1058,115 @@ function TrainerProfile({
   trainers,
   trends
 }: {
-  trainers: TrainerRow[];
-  trends: TrainerTrend[];
+  trainers: Trainer[];
+  trends: (Trend & { trainer: string })[];
 }) {
-  const [selected, setSelected] = useState(trainers[0]?.trainer || '');
-  const trainer = trainers.find(item => item.trainer === selected);
-
-  const filteredTrends = trends
-    .filter(item => item.trainer === selected)
-    .sort((a, b) => a.month.localeCompare(b.month));
+  const [selected, setSelected] = useState('');
+  const trainerName = selected || trainers[0]?.trainer || '';
+  const trainer = trainers.find(item => item.trainer === trainerName);
 
   return (
     <>
-      <SectionHeading
+      <Heading
         title="Trainer Profile"
-        subtitle="Trainer ratings, feedback trends and batch-wise performance"
-        icon={<Presentation />}
+        subtitle="Review trainer performance across modules, batches and time"
+        icon={<UserRound />}
         color="teal"
       />
 
-      <div className="ad-compact-selector">
-        <div className="ad-selector-icon ad-tone-teal">
-          <UserRound />
-        </div>
+      <div className="v-selector-card">
+        <span className="v-selector-icon v-teal"><UserRound /></span>
         <div>
-          <span>Select Trainer</span>
-          <Select
-            value={selected}
+          <span className="v-muted">Select Trainer</span>
+          <SelectBox
+            value={trainerName}
             onChange={setSelected}
             options={trainers.map(item => item.trainer)}
-            ariaLabel="Select trainer"
           />
         </div>
       </div>
 
       {trainer && (
         <>
-          <div className="ad-trainer-hero">
-            <div className="ad-trainer-identity">
-              <div className="ad-trainer-avatar">
-                <GraduationCap />
-              </div>
+          <Card color="purple" className="v-trainer-hero">
+            <div className="v-trainer-person">
+              <div className="v-trainer-avatar"><GraduationCap /></div>
               <div>
                 <h2>{trainer.trainer}</h2>
-                <p>{trainer.responses} learner responses</p>
+                <p className="v-muted">
+                  {trainer.responses} learner responses
+                </p>
               </div>
             </div>
-            <div className="ad-trainer-score">
+            <div className="v-trainer-rating">
               <Star />
-              <strong>{format(trainer.averageOverall)}</strong>
-              <span>Overall / 5</span>
+              <strong>{num(trainer.averageOverall)}</strong>
+              <span>/ 5 Overall</span>
             </div>
-          </div>
+          </Card>
 
-          <StatGrid items={[
+          <MetricGrid items={[
             {
               label: 'Teaching',
-              value: format(trainer.averageTeaching),
-              icon: <Presentation />
+              value: num(trainer.averageTeaching),
+              icon: <Star />
             },
             {
               label: 'Content',
-              value: format(trainer.averageContent),
+              value: num(trainer.averageContent),
               icon: <BookOpen />,
               color: 'teal'
             },
             {
               label: 'Pace',
-              value: format(trainer.averagePace),
-              icon: <Gauge />,
-              color: 'amber'
+              value: num(trainer.averagePace),
+              icon: <Clock3 />,
+              color: 'yellow'
             }
           ]} />
 
           <Panel title="Trainer Rating Trend" icon={<TrendingUp />}>
-            <TrendChart points={filteredTrends.map(item => ({
-              label: item.month,
-              value: item.averageOverall,
-              count: item.responses
-            }))} />
+            <TrendChart rows={trends.filter(t => t.trainer === trainerName)} />
           </Panel>
 
-          <div className="ad-section-gap">
+          <div className="v-space">
             <Panel title="Performance by Batch and Module" icon={<Layers />}>
-              <Table
-                columns={[
-                  { key: 'batchCode', label: 'Batch' },
-                  { key: 'module', label: 'Module' },
-                  { key: 'responses', label: 'Responses' },
-                  {
-                    key: 'averageOverall',
-                    label: 'Average Overall',
-                    render: row => (
-                      <div className="ad-table-rating">
-                        <Star size={15} />
-                        {format(Number(row.averageOverall))}
-                      </div>
-                    )
-                  }
-                ]}
-                rows={trainer.breakdown as unknown as DataRow[]}
-              />
+              <div className="v-table-wrap">
+                <table className="v-table">
+                  <thead>
+                    <tr>
+                      <th>Batch</th>
+                      <th>Module</th>
+                      <th>Responses</th>
+                      <th>Average Overall</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(trainer.breakdown || []).map((row, index) => (
+                      <tr key={index}>
+                        <td>{row.batchCode}</td>
+                        <td>{row.module}</td>
+                        <td>{row.responses}</td>
+                        <td className="v-rating-value">
+                          ★ {num(row.averageOverall)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </Panel>
           </div>
+
+          {!!trainer.comments?.length && (
+            <div className="v-space">
+              <Panel title="Learner Comments" icon={<MessageCircle />}>
+                {trainer.comments.map((comment, index) => (
+                  <div className="v-comment" key={index}>{comment}</div>
+                ))}
+              </Panel>
+            </div>
+          )}
         </>
       )}
     </>
@@ -1164,48 +1176,45 @@ function TrainerProfile({
 function NeedsAttention({
   rows,
   followups,
-  onFollowupChange
+  onChange
 }: {
-  rows: AttentionRow[];
+  rows: Attention[];
   followups: Record<string, Followup>;
-  onFollowupChange: (key: string, followup: Followup) => void;
+  onChange: (key: string, value: Followup) => void;
 }) {
   const [selectedKey, setSelectedKey] = useState('');
   const [copied, setCopied] = useState(false);
 
-  const keyFor = (row: AttentionRow) =>
-    `${row.batchCode}|${row.module}`;
+  const selected =
+    rows.find(row => attentionKey(row) === selectedKey) || rows[0];
 
-  const selected = rows.find(row => keyFor(row) === selectedKey) || rows[0];
-  const key = selected ? keyFor(selected) : '';
-
-  const followup = followups[key] || {
+  const key = selected ? attentionKey(selected) : '';
+  const note = followups[key] || {
     status: 'Pending',
     reason: '',
-    notes: ''
+    note: ''
   };
 
   function update(field: keyof Followup, value: string) {
-    if (!selected) return;
-    onFollowupChange(key, { ...followup, [field]: value });
+    onChange(key, { ...note, [field]: value });
     setCopied(false);
   }
 
-  async function copyNotes() {
-    if (!selected || !followup.reason || !followup.notes.trim()) return;
+  async function copyFollowup() {
+    if (!selected || !note.note.trim()) return;
 
-    const text = [
+    const content = [
       `Batch: ${selected.batchCode}`,
       `Module: ${selected.module}`,
-      `Trainer: ${selected.trainer}`,
-      `Average Rating: ${format(selected.averageOverall)} / 5`,
-      `Follow-up Status: ${followup.status}`,
-      `Reason: ${followup.reason}`,
-      `Admin Notes: ${followup.notes}`
+      `Trainer: ${selected.trainer || '—'}`,
+      `Average Rating: ${num(selected.averageOverall)}`,
+      `Status: ${note.status}`,
+      `Reason: ${note.reason}`,
+      `Follow-up Note: ${note.note}`
     ].join('\n');
 
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(content);
       setCopied(true);
     } catch {
       setCopied(false);
@@ -1214,224 +1223,277 @@ function NeedsAttention({
 
   return (
     <>
-      <SectionHeading
+      <Heading
         title="Needs Attention"
-        subtitle="Review low-rated modules and document learner follow-ups"
+        subtitle="Understand low ratings and document learner follow-ups"
         icon={<AlertTriangle />}
         color="orange"
       />
 
-      <StatGrid items={[
+      <MetricGrid items={[
         {
-          label: 'Combinations Requiring Review',
+          label: 'Needs Review',
           value: rows.length,
           icon: <AlertTriangle />,
           color: 'orange'
         },
         {
           label: 'Affected Batches',
-          value: new Set(rows.map(item => item.batchCode)).size,
+          value: new Set(rows.map(row => row.batchCode)).size,
           icon: <Layers />
         },
         {
-          label: 'Follow-up Notes Drafted',
+          label: 'Notes Drafted',
           value: rows.filter(row =>
-            Boolean(followups[keyFor(row)]?.notes.trim())
+            Boolean(followups[attentionKey(row)]?.note.trim())
           ).length,
-          icon: <ClipboardList />,
+          icon: <MessageSquare />,
           color: 'teal'
         }
       ]} />
 
-      <Panel title="Low-Rated Batch and Module Combinations" icon={<AlertTriangle />}>
-        <Table
-          columns={[
-            { key: 'batchCode', label: 'Batch' },
-            { key: 'module', label: 'Module' },
-            { key: 'trainer', label: 'Trainer' },
-            { key: 'responses', label: 'Responses' },
-            {
-              key: 'averageOverall',
-              label: 'Average Rating',
-              render: row => (
-                <span className="ad-low-rating">
-                  <Star size={14} />
-                  {format(Number(row.averageOverall))}
-                </span>
-              )
-            },
-            {
-              key: 'status',
-              label: 'Follow-up',
-              render: row => {
-                const item = row as unknown as AttentionRow;
-                const saved = followups[keyFor(item)];
-                return (
-                  <span className={`ad-status-pill ${
-                    saved?.status === 'Resolved'
-                      ? 'ad-pill-success'
-                      : 'ad-pill-warning'
-                  }`}>
-                    {saved?.status || 'Pending'}
-                  </span>
-                );
-              }
-            },
-            {
-              key: 'action',
-              label: 'Action',
-              render: row => {
-                const item = row as unknown as AttentionRow;
-                return (
-                  <button
-                    className="ad-action-button"
-                    type="button"
-                    onClick={() => {
-                      setSelectedKey(keyFor(item));
-                      document.getElementById('ad-followup-form')?.scrollIntoView({
-                        behavior: 'smooth',
-                        block: 'start'
-                      });
-                    }}
-                  >
-                    Review
-                  </button>
-                );
-              }
-            }
-          ]}
-          rows={rows as unknown as DataRow[]}
-        />
+      <Panel title="Low-Rated Batch-Module Combinations" icon={<AlertTriangle />}>
+        <div className="v-table-wrap">
+          <table className="v-table">
+            <thead>
+              <tr>
+                <th>Batch</th>
+                <th>Module</th>
+                <th>Trainer</th>
+                <th>Responses</th>
+                <th>Average Rating</th>
+                <th>Follow-up</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(row => (
+                <tr key={attentionKey(row)}>
+                  <td>{row.batchCode}</td>
+                  <td>{row.module}</td>
+                  <td>{row.trainer || '—'}</td>
+                  <td>{row.responses ?? '—'}</td>
+                  <td className="v-warning">
+                    ★ {num(row.averageOverall)}
+                  </td>
+                  <td>
+                    {followups[attentionKey(row)]?.status || 'Pending'}
+                  </td>
+                  <td>
+                    <button
+                      className="v-small-button"
+                      onClick={() => {
+                        setSelectedKey(attentionKey(row));
+                        document.getElementById('v-followup')?.scrollIntoView({
+                          behavior: 'smooth',
+                          block: 'start'
+                        });
+                      }}
+                    >
+                      Review
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {!rows.length && <Empty message="No low-rated modules found." />}
       </Panel>
 
-      <div className="ad-section-gap" id="ad-followup-form">
-        <Panel title="Learner Follow-up Notes" icon={<MessageSquare />}>
-          {selected ? (
-            <>
-              <div className="ad-followup-context">
-                <div>
-                  <span>Batch</span>
-                  <strong>{selected.batchCode}</strong>
-                </div>
-                <div>
-                  <span>Module</span>
-                  <strong>{selected.module}</strong>
-                </div>
-                <div>
-                  <span>Trainer</span>
-                  <strong>{selected.trainer}</strong>
-                </div>
-                <div>
-                  <span>Average Rating</span>
-                  <strong className="ad-warning-number">
-                    {format(selected.averageOverall)} / 5
-                  </strong>
-                </div>
+      {selected && (
+        <div className="v-space" id="v-followup">
+          <Panel title="Learner Follow-up Notes" icon={<MessageCircle />} color="teal">
+            <div className="v-followup-summary">
+              <div><span>Batch</span><strong>{selected.batchCode}</strong></div>
+              <div><span>Module</span><strong>{selected.module}</strong></div>
+              <div><span>Trainer</span><strong>{selected.trainer || '—'}</strong></div>
+              <div>
+                <span>Average Rating</span>
+                <strong className="v-warning">
+                  {num(selected.averageOverall)} / 5
+                </strong>
               </div>
+            </div>
 
-              <div className="ad-form-grid">
-                <label>
-                  <span>Follow-up Status</span>
-                  <Select
-                    value={followup.status}
-                    onChange={value => update('status', value)}
-                    options={['Pending', 'Learner Contacted', 'Resolved']}
-                    ariaLabel="Follow-up status"
-                  />
-                </label>
-
-                <label>
-                  <span>Reason for Low Rating</span>
-                  <Select
-                    value={followup.reason}
-                    onChange={value => update('reason', value)}
-                    options={['', ...reasons]}
-                    ariaLabel="Reason for low rating"
-                  />
-                </label>
+            {!!selected.comments?.length && (
+              <div className="v-comments-section">
+                <h3>Existing Learner Feedback</h3>
+                {selected.comments.map((comment, index) => (
+                  <div className="v-comment" key={index}>{comment}</div>
+                ))}
               </div>
+            )}
 
-              <label className="ad-notes-label">
-                <span>Admin Follow-up Notes</span>
-                <textarea
-                  className="ad-notes-input"
-                  value={followup.notes}
-                  onChange={event => update('notes', event.target.value)}
-                  placeholder="Example: Spoke to the learner. They felt the sessions were too fast. Discussed arranging a revision session."
-                  rows={4}
-                  maxLength={1000}
+            <div className="v-form-grid">
+              <label>
+                <span>Follow-up Status</span>
+                <SelectBox
+                  value={note.status}
+                  onChange={value => update('status', value)}
+                  options={['Pending', 'Learner Contacted', 'Resolved']}
                 />
               </label>
-
-              <div className="ad-form-actions">
-                <button
-                  type="button"
-                  className="ad-primary-button"
-                  onClick={() => void copyNotes()}
-                  disabled={!followup.reason || !followup.notes.trim()}
-                >
-                  <ClipboardList size={17} />
-                  {copied ? 'Copied' : 'Copy Follow-up Notes'}
-                </button>
-                <span>
-                  Draft only — not yet saved to Google Sheets.
-                </span>
-              </div>
-            </>
-          ) : (
-            <div className="ad-empty">
-              No batch-module combinations currently have an average rating below 3.
+              <label>
+                <span>Reason for Low Rating</span>
+                <SelectBox
+                  value={note.reason}
+                  onChange={value => update('reason', value)}
+                  options={['', ...reasons]}
+                />
+              </label>
             </div>
-          )}
-        </Panel>
-      </div>
 
-      <p className="ad-help-text">
-        This sample records follow-ups at batch-module level. Individual learner
-        identification and permanent note saving will require secured admin access.
-      </p>
+            <label className="v-note-label">
+              <span>Admin Comments / Discussion Notes</span>
+              <textarea
+                value={note.note}
+                onChange={event => update('note', event.target.value)}
+                maxLength={1000}
+                rows={5}
+                placeholder="Example: Contacted the learner and discussed the rating. The learner found the session pace too fast. A revision session was recommended."
+              />
+            </label>
+
+            <div className="v-form-footer">
+              <button
+                className="v-primary-button"
+                disabled={!note.note.trim()}
+                onClick={() => void copyFollowup()}
+              >
+                <ClipboardList size={17} />
+                {copied ? 'Copied' : 'Copy Follow-up Notes'}
+              </button>
+              <span className="v-muted">
+                Draft only — not saved to Google Sheets.
+              </span>
+            </div>
+          </Panel>
+        </div>
+      )}
     </>
+  );
+}
+
+function MissingConnection({ section }: { section: Section }) {
+  return (
+    <Card color="yellow">
+      <div className="v-connection-message">
+        <Activity size={27} />
+        <h2>{section} is not connected yet</h2>
+        <p>
+          The visual layout is ready, but this section's data endpoint
+          is not currently available. Your existing dashboard data
+          has not been changed.
+        </p>
+      </div>
+    </Card>
+  );
+}
+
+function Background() {
+  return (
+    <div className="v-background" aria-hidden="true">
+      <div className="v-aurora v-aurora-one" />
+      <div className="v-aurora v-aurora-two" />
+      <div className="v-aurora v-aurora-three" />
+      <div className="v-grid-background" />
+      <svg className="v-waves v-waves-top" viewBox="0 0 1440 400"
+        preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="v-wave-one" x1="0" x2="1">
+            <stop offset="0" stopColor="#7c3aed" stopOpacity="0" />
+            <stop offset=".5" stopColor="#a855f7" />
+            <stop offset="1" stopColor="#14d1c4" />
+          </linearGradient>
+        </defs>
+        {[0, 15, 30, 45, 60].map((offset, index) => (
+          <path
+            key={offset}
+            d={`M0 ${90 + offset} C240 ${190 + offset}
+                420 ${10 + offset} 720 ${100 + offset}
+                S1200 ${190 + offset} 1440 ${70 + offset}`}
+            stroke="url(#v-wave-one)"
+            strokeWidth="1.5"
+            opacity={.8 - index * .13}
+            fill="none"
+          />
+        ))}
+      </svg>
+    </div>
   );
 }
 
 export default function AdminDashboard() {
   const [section, setSection] = useState<Section>('Overview');
-  const [data, setData] = useState<Record<string, unknown>>({});
+  const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [refresh, setRefresh] = useState(0);
+  const [data, setData] = useState<unknown>(null);
+  const [extra, setExtra] = useState<unknown>(null);
+  const [connected, setConnected] = useState(true);
   const [followups, setFollowups] = useState<Record<string, Followup>>({});
 
   useEffect(() => {
     const controller = new AbortController();
 
+    const primaryActions: Record<Section, string> = {
+      'Overview': 'getDashboardOverview',
+      'Batch Comparison': 'getDashboardBatchComparison',
+      'Pending Feedback': 'getDashboardPendingFeedback',
+      'Module Comparison': 'getDashboardModuleComparison',
+      'Trainer Profile': 'getDashboardTrainerProfiles',
+      'Needs Attention': 'getDashboardNeedsAttention'
+    };
+
+    const optionalActions: Partial<Record<Section, string>> = {
+      'Overview': 'getDashboardOverviewDetails',
+      'Batch Comparison': 'getDashboardBatchModules'
+    };
+
     async function load() {
       setLoading(true);
       setError('');
+      setConnected(true);
+      setData(null);
+      setExtra(null);
 
       try {
-        const actions = sectionActions[section];
-        const results = await Promise.all(
-          actions.map(action => fetchDashboard(action, controller.signal))
+        const primary = await requestDashboard(
+          primaryActions[section],
+          controller.signal
         );
 
-        if (!controller.signal.aborted) {
-          const next: Record<string, unknown> = {};
-          actions.forEach((action, index) => {
-            next[action] = results[index];
-          });
-          setData(next);
+        if (controller.signal.aborted) return;
+        setData(primary);
+
+        const optional = optionalActions[section];
+
+        if (optional) {
+          try {
+            const details = await requestDashboard(optional, controller.signal);
+            if (!controller.signal.aborted) setExtra(details);
+          } catch {
+            // The optional endpoint is not required for the page to work.
+          }
         }
       } catch (err) {
-        if (!controller.signal.aborted) {
-          setError(
-            err instanceof Error ? err.message : 'Dashboard error.'
-          );
+        if (controller.signal.aborted) return;
+
+        const message = err instanceof Error ? err.message : 'Unknown error';
+
+        if (
+          message.includes('Invalid dashboard action') ||
+          message.includes('Invalid action requested') ||
+          message.includes('not available') ||
+          message.includes('not supported')
+        ) {
+          setConnected(false);
+        } else {
+          setError(message);
         }
       } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
@@ -1439,144 +1501,171 @@ export default function AdminDashboard() {
     return () => controller.abort();
   }, [section, refresh]);
 
-  const overview = data.getDashboardOverview as OverviewData | undefined;
-  const details = data.getDashboardOverviewDetails as OverviewDetails | undefined;
+  const overview = data as OverviewStats | null;
+  const batchData = data as { batches?: Batch[] } | null;
 
-  const batchData = data.getDashboardBatchComparison as
-    { totalBatches: number; batches: BatchRow[] } | undefined;
+  const batchModules = extractRows<ModuleRecord>(
+    extra,
+    ['rows', 'modules', 'batchModules']
+  );
 
-  const batchModules = data.getDashboardBatchModules as
-    { rows: ModuleRow[] } | undefined;
+  const pendingModules = extractRows<ModuleRecord>(
+    data,
+    ['rows', 'modules', 'pendingModules']
+  );
 
-  const pending = data.getDashboardPendingFeedback as
-    { rows: ModuleRow[] } | undefined;
+  const pendingLearners = data && typeof data === 'object'
+    ? extractRows<Learner>(
+        (data as Record<string, unknown>).learners,
+        ['rows', 'learners']
+      )
+    : [];
 
-  const moduleComparison = data.getDashboardModuleComparison as
-    { modules: string[]; rows: ModuleRow[] } | undefined;
+  const moduleRows = extractRows<ModuleRecord>(
+    data,
+    ['rows', 'modules', 'comparisons']
+  );
 
-  const trainerProfiles = data.getDashboardTrainerProfiles as
-    { trainers: TrainerRow[]; trends: TrainerTrend[] } | undefined;
+  const trainers = extractRows<Trainer>(
+    data,
+    ['trainers', 'rows']
+  );
 
-  const attention = data.getDashboardNeedsAttention as
-    { total: number; rows: AttentionRow[] } | undefined;
+  const trainerTrends = data && typeof data === 'object'
+    ? extractRows<Trend & { trainer: string }>(
+        (data as Record<string, unknown>).trends,
+        ['rows', 'trends']
+      )
+    : [];
+
+  const attentionRows = extractRows<Attention>(
+    data,
+    ['rows', 'items', 'attention']
+  );
 
   return (
-    <div className="ad-app">
-      <div className="ad-background" aria-hidden="true">
-        <div className="ad-glow ad-glow-purple" />
-        <div className="ad-glow ad-glow-teal" />
-      </div>
+    <div className="v-dashboard">
+      <Background />
 
-      <header className="ad-header">
-        <div className="ad-header-brand">
-          <GraduationCap className="ad-brand-icon" />
+      <header className="v-header">
+        <div className="v-brand">
+          <GraduationCap />
           <strong>Course Feedback Portal</strong>
-          <span className="ad-header-separator" />
-          <span className="ad-header-label">Admin Dashboard</span>
+          <span className="v-brand-divider" />
+          <span>Admin Dashboard</span>
         </div>
 
-        <div className="ad-header-actions">
-          <span className="ad-preview-label">
-            <CalendarDays size={17} />
+        <div className="v-header-right">
+          <span className="v-header-live">
+            <CalendarDays size={16} />
             Live Dashboard
           </span>
-          <a href="/" className="ad-back-button">
-            <ArrowLeft size={17} />
+          <a href="/" className="v-back-button">
+            <ArrowLeft size={16} />
             Back to Learner Portal
           </a>
         </div>
       </header>
 
-      <div className="ad-shell">
-        <aside className="ad-sidebar">
-          <nav aria-label="Admin navigation">
-            {navigation.map(item => (
+      <div className="v-layout">
+        <aside className="v-sidebar">
+          <nav aria-label="Admin sections">
+            {navItems.map(item => (
               <button
-                key={item.name}
                 type="button"
-                className={`ad-nav-item ad-nav-new ${
-                  section === item.name ? 'active' : ''
+                key={item.name}
+                className={`v-nav-item ${
+                  section === item.name ? 'selected' : ''
                 }`}
                 onClick={() => setSection(item.name)}
-                aria-current={section === item.name ? 'page' : undefined}
               >
-                <span className={`ad-nav-icon-box ad-tone-${item.color}`}>
+                <span className={`v-nav-icon v-${item.color}`}>
                   {item.icon}
                 </span>
                 <span>{item.name}</span>
               </button>
             ))}
           </nav>
-
-          <div className="ad-sidebar-footer">
-            <Clock3 size={14} />
-            <span>Live feedback analytics</span>
+          <div className="v-sidebar-footer">
+            <Clock3 size={15} />
+            Live feedback analytics
           </div>
         </aside>
 
-        <main className="ad-main">
-          <div className="ad-toolbar">
+        <main className="v-main">
+          <div className="v-toolbar">
             <button
-              type="button"
-              className="ad-refresh-button"
-              onClick={() => setRefresh(value => value + 1)}
+              className="v-refresh"
               disabled={loading}
+              onClick={() => setRefresh(value => value + 1)}
             >
-              <RefreshCw size={16} />
+              <RefreshCw size={17} className={loading ? 'v-spin' : ''} />
               Refresh
             </button>
           </div>
 
           {loading ? (
-            <Panel title="Loading Dashboard" icon={<Activity />}>
-              <div className="ad-empty">
-                Fetching the latest feedback statistics...
-              </div>
-            </Panel>
+            <Card>
+              <Empty message="Loading live feedback data..." />
+            </Card>
           ) : error ? (
-            <Panel title="Unable to Load Dashboard" icon={<AlertTriangle />}>
-              <p role="alert">{error}</p>
-              <button
-                className="ad-primary-button"
-                type="button"
-                onClick={() => setRefresh(value => value + 1)}
-              >
-                Try Again
-              </button>
-            </Panel>
+            <Card color="orange">
+              <div className="v-connection-message">
+                <AlertTriangle size={26} />
+                <h2>Unable to Load Dashboard</h2>
+                <p>{error}</p>
+                <button
+                  className="v-primary-button"
+                  onClick={() => setRefresh(value => value + 1)}
+                >
+                  Try Again
+                </button>
+              </div>
+            </Card>
+          ) : !connected ? (
+            <MissingConnection section={section} />
           ) : (
             <>
-              {section === 'Overview' && overview && details && (
-                <Overview stats={overview} details={details} />
+              {section === 'Overview' && overview && (
+                <Overview
+                  stats={overview}
+                  details={extra as {
+                    rejectedRows?: number;
+                    weeklyTrend?: Trend[];
+                  } | null}
+                />
               )}
 
-              {section === 'Batch Comparison' && batchData && batchModules && (
+              {section === 'Batch Comparison' && (
                 <BatchComparison
-                  batches={batchData.batches}
-                  modules={batchModules.rows}
+                  batches={batchData?.batches || []}
+                  modules={batchModules}
                 />
               )}
 
-              {section === 'Pending Feedback' && pending && (
-                <PendingFeedback rows={pending.rows} />
+              {section === 'Pending Feedback' && (
+                <PendingFeedback
+                  rows={pendingModules}
+                  learners={pendingLearners}
+                />
               )}
 
-              {section === 'Module Comparison' && moduleComparison && (
-                <ModuleComparison rows={moduleComparison.rows} />
+              {section === 'Module Comparison' && (
+                <ModuleComparison rows={moduleRows} />
               )}
 
-              {section === 'Trainer Profile' && trainerProfiles && (
+              {section === 'Trainer Profile' && (
                 <TrainerProfile
-                  trainers={trainerProfiles.trainers}
-                  trends={trainerProfiles.trends}
+                  trainers={trainers}
+                  trends={trainerTrends}
                 />
               )}
 
-              {section === 'Needs Attention' && attention && (
+              {section === 'Needs Attention' && (
                 <NeedsAttention
-                  rows={attention.rows}
+                  rows={attentionRows}
                   followups={followups}
-                  onFollowupChange={(key, value) =>
+                  onChange={(key, value) =>
                     setFollowups(previous => ({
                       ...previous,
                       [key]: value
