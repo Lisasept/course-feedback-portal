@@ -206,24 +206,24 @@ function App() {
         throw new Error('Duplicate feedback is not allowed.')
       }
 
-      await api('submitFeedback', {
-        email: learner.email,
-        learnerId: learner.learnerId,
-        name: learner.name,
-        batchCode: learner.batchCode,
-        course: learner.course,
-        module: moduleName,
-        trainer: selectedModule?.trainer ?? '',
-        teaching: ratings[0],
-        content: ratings[1],
-        pace: ratings[2],
-        overall: ratings[3],
-        liked,
-        improve,
-        whatLiked: liked,
-        whatCanImprove: improve,
-      })
+      
+await api('submitFeedback', {
+  email: learner.email,
+  learnerId: learner.learnerId,
+  name: learner.name,
+  batchCode: learner.batchCode,
+  course: learner.course,
+  module: moduleName,
+  trainer: selectedModule?.trainer ?? '',
 
+  teachingRating: ratings[0],
+  contentRating: ratings[1],
+  paceRating: ratings[2],
+  overallRating: ratings[3],
+
+  liked: liked,
+  improvement: improve,
+})
       setPage('thanks')
     } catch (err) {
       setError(
