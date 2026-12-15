@@ -1,13 +1,28 @@
 
+/**
+ * Course Feedback Portal
+ * Vercel Admin Dashboard API
+ *
+ * Aggregate-only dashboard responses.
+ * No learner names, emails, phone numbers,
+ * individual comments or write actions.
+ */
+
 const SCRIPT_URL =
   'https://script.google.com/macros/s/AKfycbylQeJEgD045RbL4h7C5Chdz2RHPmldHP7gpBnmgXRv_vqROrGmMyoYisK8UwD6W531mw/exec';
 
 const allowedActions = [
   'getDashboardOverview',
+  'getDashboardOverviewDetails',
   'getDashboardBatchComparison',
+  'getDashboardBatchModules',
+  'getDashboardPendingFeedback',
+  'getDashboardModuleComparison',
+  'getDashboardTrainerProfiles',
+  'getDashboardNeedsAttention'
 ];
 
-const overviewFields = [
+const numericFields = [
   'totalLearners',
   'totalBatches',
   'totalModules',
@@ -20,27 +35,122 @@ const overviewFields = [
   'averageContent',
   'averagePace',
   'needsAttention',
+  'rejectedRows',
+  'totalResponses',
+  'registeredLearners',
+  'responses',
+  'pending',
+  'responseRate',
+  'total'
 ];
 
-const batchFields = [
-  'totalLearners',
-  'expectedFeedback',
-  'receivedFeedback',
-  'pendingFeedback',
-  'completionRate',
-  'averageOverall',
+const textFields = [
+  'batchCode',
+  'course',
+  'module',
+  'trainer',
+  'week',
+  'month',
+  'status'
 ];
 
-function validNumbers(object, fields) {
-  return (
-    object !== null &&
-    typeof object === 'object' &&
-    fields.every(
-      (field) =>
-        typeof object[field] === 'number' &&
-        Number.isFinite(object[field])
-    )
-  );
+const booleanFields = [
+  'lowResponse'
+];
+
+function sanitize(value, depth = 0) {
+  if (depth > 8) {
+    throw new Error('Dashboard response is too deeply nested.');
+  }
+
+  if (Array.isArray(value)) {
+    if (value.length > 5000) {
+      throw new Error('Dashboard response is too large.');
+    }
+
+    return value.map(item => sanitize(item, depth + 1));
+  }
+
+  if (value !== null && typeof value === 'object') {
+    const safe = {};
+
+    for (const [key, item] of Object.entries(value)) {
+      if (
+        numericFields.includes(key) ||
+        [
+          'totalLearners',
+          'expectedFeedback',
+          'receivedFeedback',
+          'pendingFeedback',
+          'completionRate',
+          'averageOverall',
+          'averageTeaching',
+          'averageContent',
+          'averagePace'
+        ].includes(key)
+      ) {
+        if (
+          typeof item !== 'number' ||
+          !Number.isFinite(item)
+        ) {
+          throw new Error('Invalid dashboard number.');
+        }
+
+        safe[key] = item;
+
+      } else if (textFields.includes(key)) {
+        if (typeof item !== 'string') {
+          throw new Error('Invalid dashboard text.');
+        }
+
+        safe[key] = item.slice(0, 200);
+
+      } else if (booleanFields.includes(key)) {
+        if (typeof item !== 'boolean') {
+          throw new Error('Invalid dashboard flag.');
+        }
+
+        safe[key] = item;
+
+      } else if (
+        [
+          'batches',
+          'rows',
+          'modules',
+          'trainers',
+          'trends',
+          'breakdown',
+          'weeklyTrend'
+        ].includes(key)
+      ) {
+        if (!Array.isArray(item)) {
+          throw new Error('Invalid dashboard list.');
+        }
+
+        safe[key] = sanitize(item, depth + 1);
+      }
+    }
+
+    return safe;
+  }
+
+  if (typeof value === 'string') {
+    return value.slice(0, 200);
+  }
+
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+
+  if (typeof value === 'boolean') {
+    return value;
+  }
+
+  if (value === null) {
+    return null;
+  }
+
+  throw new Error('Invalid dashboard data.');
 }
 
 export default async function handler(req, res) {
@@ -49,7 +159,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({
       success: false,
-      error: 'Method not allowed.',
+      error: 'Method not allowed.'
     });
   }
 
@@ -58,7 +168,7 @@ export default async function handler(req, res) {
   if (!allowedActions.includes(action)) {
     return res.status(400).json({
       success: false,
-      error: 'Invalid dashboard action.',
+      error: 'Invalid dashboard action.'
     });
   }
 
@@ -66,31 +176,20 @@ export default async function handler(req, res) {
     const upstream = await fetch(SCRIPT_URL, {
       method: 'POST',
       headers: {
-        'Content-Type': 'text/plain;charset=utf-8',
+        'Content-Type': 'text/plain;charset=utf-8'
       },
       body: JSON.stringify({ action }),
-      redirect: 'follow',
+      redirect: 'follow'
     });
+
+    if (!upstream.ok) {
+      throw new Error('Apps Script request failed.');
+    }
 
     const raw = await upstream.text();
 
-    if (!upstream.ok) {
-      console.error(
-        'Dashboard Apps Script status:',
-        upstream.status
-      );
-
-      return res.status(502).json({
-        success: false,
-        error: 'Unable to retrieve dashboard information.',
-      });
-    }
-
     if (!raw.trim()) {
-      return res.status(502).json({
-        success: false,
-        error: 'Dashboard returned an empty response.',
-      });
+      throw new Error('Empty Apps Script response.');
     }
 
     let result;
@@ -98,99 +197,35 @@ export default async function handler(req, res) {
     try {
       result = JSON.parse(raw);
     } catch {
-      return res.status(502).json({
-        success: false,
-        error: 'Dashboard returned an invalid response.',
-      });
+      throw new Error('Invalid Apps Script response.');
     }
 
     if (!result || result.success !== true) {
-      return res.status(502).json({
-        success: false,
-        error: 'Dashboard data could not be retrieved.',
-      });
+      throw new Error(
+        result?.error || 'Dashboard request failed.'
+      );
     }
 
-    const data = result.data;
-
-    if (!data || typeof data !== 'object') {
-      return res.status(502).json({
-        success: false,
-        error: 'Dashboard statistics are missing.',
-      });
-    }
-
-    // EXISTING OVERVIEW DASHBOARD
-    if (action === 'getDashboardOverview') {
-      if (!validNumbers(data, overviewFields)) {
-        return res.status(502).json({
-          success: false,
-          error: 'Dashboard statistics are incomplete.',
-        });
-      }
-
-      const overview = {};
-
-      for (const field of overviewFields) {
-        overview[field] = data[field];
-      }
-
-      return res.status(200).json({
-        success: true,
-        data: overview,
-      });
-    }
-
-    // NEW BATCH COMPARISON DASHBOARD
     if (
-      !Number.isInteger(data.totalBatches) ||
-      !Array.isArray(data.batches) ||
-      data.totalBatches !== data.batches.length
+      !result.data ||
+      typeof result.data !== 'object'
     ) {
-      return res.status(502).json({
-        success: false,
-        error: 'Batch statistics are incomplete.',
-      });
+      throw new Error('Dashboard data is missing.');
     }
 
-    const batches = [];
-
-    for (const batch of data.batches) {
-      if (
-        !batch ||
-        typeof batch.batchCode !== 'string' ||
-        !validNumbers(batch, batchFields)
-      ) {
-        return res.status(502).json({
-          success: false,
-          error: 'Invalid batch statistics.',
-        });
-      }
-
-      const safeBatch = {
-        batchCode: batch.batchCode,
-      };
-
-      for (const field of batchFields) {
-        safeBatch[field] = batch[field];
-      }
-
-      batches.push(safeBatch);
-    }
+    const safeData = sanitize(result.data);
 
     return res.status(200).json({
       success: true,
-      data: {
-        totalBatches: data.totalBatches,
-        batches,
-      },
+      data: safeData
     });
-  } catch (err) {
-    console.error('Dashboard connection error:', err);
+
+  } catch (error) {
+    console.error('Dashboard API error:', error);
 
     return res.status(502).json({
       success: false,
-      error: 'Could not connect to the dashboard backend.',
+      error: 'Could not load dashboard data.'
     });
   }
 }
