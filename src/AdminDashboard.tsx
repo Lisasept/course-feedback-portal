@@ -1,20 +1,9 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  GraduationCap,
-  House,
-  ChartColumnIncreasing,
-  UsersRound,
-  Layers3,
-  UserRound,
-  TriangleAlert,
-  ClipboardCheck,
-  Hourglass,
-  CircleCheck,
-  ArrowLeft,
-  CalendarDays,
-  TrendingUp,
-  Clock3,
+  GraduationCap, House, ChartColumnIncreasing,
+  UsersRound, Layers3, UserRound, TriangleAlert,
+  ArrowLeft, CalendarDays, Clock3, RefreshCw
 } from 'lucide-react';
 import './AdminDashboard.css';
 
@@ -26,21 +15,35 @@ type Section =
   | 'Trainer Profile'
   | 'Needs Attention';
 
-type DashboardStats = {
-  learners: number;
-  batches: number;
-  modules: number;
-  received: number;
-  pending: number;
-  completion: number;
-  overall: number;
-  teaching: number;
-  content: number;
-  pace: number;
-  attention: number;
+type RecordValue = string | number | boolean | null | undefined;
+type DataRow = Record<string, RecordValue>;
+
+type OverviewData = {
+  totalLearners: number;
+  totalBatches: number;
+  totalModules: number;
+  expectedFeedback: number;
+  receivedFeedback: number;
+  pendingFeedback: number;
+  completionRate: number;
+  averageOverall: number;
+  averageTeaching: number;
+  averageContent: number;
+  averagePace: number;
+  needsAttention: number;
 };
 
-type BatchStats = {
+type OverviewDetails = {
+  totalResponses: number;
+  rejectedRows: number;
+  weeklyTrend: {
+    week: string;
+    responses: number;
+    averageOverall: number;
+  }[];
+};
+
+type BatchRow = {
   batchCode: string;
   totalLearners: number;
   expectedFeedback: number;
@@ -50,9 +53,42 @@ type BatchStats = {
   averageOverall: number;
 };
 
-type BatchComparisonData = {
-  totalBatches: number;
-  batches: BatchStats[];
+type ModuleRow = {
+  batchCode: string;
+  course: string;
+  module: string;
+  trainer: string;
+  registeredLearners: number;
+  responses: number;
+  pending: number;
+  responseRate: number;
+  lowResponse: boolean;
+  averageOverall: number;
+  averageTeaching: number;
+  averageContent: number;
+  averagePace: number;
+};
+
+type TrainerRow = {
+  trainer: string;
+  responses: number;
+  averageOverall: number;
+  averageTeaching: number;
+  averageContent: number;
+  averagePace: number;
+  breakdown: {
+    batchCode: string;
+    module: string;
+    responses: number;
+    averageOverall: number;
+  }[];
+};
+
+type TrainerTrend = {
+  trainer: string;
+  month: string;
+  responses: number;
+  averageOverall: number;
 };
 
 const navigation: { name: Section; icon: ReactNode }[] = [
@@ -61,1022 +97,879 @@ const navigation: { name: Section; icon: ReactNode }[] = [
   { name: 'Pending Feedback', icon: <UsersRound /> },
   { name: 'Module Comparison', icon: <Layers3 /> },
   { name: 'Trainer Profile', icon: <UserRound /> },
-  { name: 'Needs Attention', icon: <TriangleAlert /> },
+  { name: 'Needs Attention', icon: <TriangleAlert /> }
 ];
 
-function BackgroundWaves() {
-  const paths = Array.from({ length: 9 }, (_, i) => {
-    const y = 40 + i * 9;
+const sectionActions: Record<Section, string[]> = {
+  'Overview': [
+    'getDashboardOverview',
+    'getDashboardOverviewDetails'
+  ],
+  'Batch Comparison': [
+    'getDashboardBatchComparison',
+    'getDashboardBatchModules'
+  ],
+  'Pending Feedback': [
+    'getDashboardPendingFeedback'
+  ],
+  'Module Comparison': [
+    'getDashboardModuleComparison'
+  ],
+  'Trainer Profile': [
+    'getDashboardTrainerProfiles'
+  ],
+  'Needs Attention': [
+    'getDashboardNeedsAttention'
+  ]
+};
 
-    return {
-      d: `M0 ${y} C160 ${150 + i * 12.6} 300 ${-10 + i * 9} 760 ${170 + i * 10.8}`,
-      opacity: 0.75 - i * 0.07,
-    };
+const controlStyle = {
+  padding: '11px 13px',
+  borderRadius: 9,
+  border: '1px solid rgba(167,139,250,.35)',
+  background: '#171326',
+  color: '#f4f2fb',
+  font: 'inherit',
+  maxWidth: '100%'
+};
+
+const tableStyle = {
+  width: '100%',
+  borderCollapse: 'collapse' as const,
+  textAlign: 'left' as const,
+  fontSize: 13
+};
+
+const cellStyle = {
+  padding: '13px 11px',
+  borderBottom: '1px solid rgba(167,139,250,.18)'
+};
+
+function formatNumber(value: number | undefined, digits = 2) {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value.toFixed(digits)
+    : '—';
+}
+
+function percent(value: number) {
+  return `${formatNumber(value, 1)}%`;
+}
+
+async function requestDashboard(action: string, signal: AbortSignal) {
+  const response = await fetch('/api/dashboard', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action }),
+    signal
   });
 
-  return (
-    <div className="ad-background" aria-hidden="true">
-      <div className="ad-glow ad-glow-purple" />
-      <div className="ad-glow ad-glow-teal" />
+  const result = await response.json();
 
-      <svg
-        className="ad-wave ad-wave-top"
-        viewBox="0 0 760 330"
-        preserveAspectRatio="xMidYMid meet"
-      >
-        <defs>
-          <linearGradient id="ad-wave-top-gradient" x1="0" x2="1">
-            <stop offset="0%" stopColor="#7c3aed" stopOpacity="0" />
-            <stop offset="50%" stopColor="#a855f7" />
-            <stop offset="100%" stopColor="#14d1c4" />
-          </linearGradient>
-        </defs>
+  if (!response.ok || result.success !== true || !result.data) {
+    throw new Error(result.error || `Unable to load ${action}.`);
+  }
 
-        {paths.map((path, index) => (
-          <path
-            key={index}
-            d={path.d}
-            stroke="url(#ad-wave-top-gradient)"
-            opacity={path.opacity}
-            fill="none"
-          />
-        ))}
-      </svg>
-
-      <svg
-        className="ad-wave ad-wave-bottom"
-        viewBox="0 0 760 330"
-        preserveAspectRatio="xMidYMid meet"
-      >
-        <defs>
-          <linearGradient id="ad-wave-bottom-gradient" x1="1" x2="0">
-            <stop offset="0%" stopColor="#a855f7" stopOpacity="0" />
-            <stop offset="50%" stopColor="#9b4fe0" />
-            <stop offset="100%" stopColor="#14d1c4" />
-          </linearGradient>
-        </defs>
-
-        {paths.map((path, index) => (
-          <path
-            key={index}
-            d={path.d}
-            stroke="url(#ad-wave-bottom-gradient)"
-            opacity={path.opacity}
-            fill="none"
-          />
-        ))}
-      </svg>
-    </div>
-  );
+  return result.data;
 }
 
-function MetricCard({
+function Panel({
   title,
-  value,
-  icon,
-  accent = 'purple',
+  children
 }: {
   title: string;
-  value: string | number;
-  icon: ReactNode;
-  accent?: 'purple' | 'teal' | 'neutral';
+  children: ReactNode;
 }) {
   return (
-    <article className={`ad-metric ad-metric--${accent}`}>
-      <div className="ad-metric-icon">{icon}</div>
-
-      <div className="ad-metric-copy">
-        <span>{title}</span>
-        <strong>{value}</strong>
-      </div>
-    </article>
+    <section className="ad-panel">
+      <h2 className="ad-panel-title">{title}</h2>
+      {children}
+    </section>
   );
 }
 
-function CircularChart({
-  percentage,
-  value,
+function Metric({
   label,
-  dual = false,
+  value
 }: {
-  percentage: number;
-  value: string;
   label: string;
-  dual?: boolean;
+  value: string | number;
 }) {
-  const radius = 80;
-  const circumference = 2 * Math.PI * radius;
-  const safePercentage = Math.max(0, Math.min(100, percentage));
-  const progress = (safePercentage / 100) * circumference;
-
   return (
-    <div className="ad-ring">
-      <svg viewBox="0 0 200 200" aria-hidden="true">
-        <circle
-          cx="100"
-          cy="100"
-          r={radius}
-          fill="none"
-          stroke={dual ? '#14d1c4' : 'rgba(255,255,255,.1)'}
-          strokeWidth={dual ? 28 : 18}
-        />
-
-        <circle
-          cx="100"
-          cy="100"
-          r={radius}
-          fill="none"
-          stroke={dual ? '#9b4fe0' : '#b05cf6'}
-          strokeWidth={dual ? 28 : 18}
-          strokeLinecap={dual ? 'butt' : 'round'}
-          strokeDasharray={`${progress} ${circumference}`}
-          transform="rotate(-90 100 100)"
-        />
-      </svg>
-
-      <div className="ad-ring-center">
-        <strong>{value}</strong>
+    <div className="ad-metric">
+      <div className="ad-metric-copy">
         <span>{label}</span>
+        <strong>{value}</strong>
       </div>
     </div>
   );
 }
 
-function RatingBar({
-  title,
-  value,
-  teal = false,
+function Metrics({
+  items
 }: {
-  title: string;
+  items: { label: string; value: string | number }[];
+}) {
+  return (
+    <div className="ad-metric-grid">
+      {items.map(item => (
+        <Metric key={item.label} {...item} />
+      ))}
+    </div>
+  );
+}
+
+function RatingTrack({
+  label,
+  value
+}: {
+  label: string;
   value: number;
-  teal?: boolean;
 }) {
   return (
     <div className="ad-rating-row">
-      <span>{title}</span>
-
+      <span>{label}</span>
       <div className="ad-rating-track">
         <div
-          className={`ad-rating-fill ${teal ? 'teal' : ''}`}
+          className="ad-rating-fill"
           style={{
-            width: `${Math.max(0, Math.min(100, (value / 5) * 100))}%`,
+            width: `${Math.max(0, Math.min(100, value / 5 * 100))}%`
           }}
         />
       </div>
-
-      <strong>{value.toFixed(2)}</strong>
+      <strong>{formatNumber(value)}</strong>
     </div>
   );
 }
 
-function AverageRatings({ stats }: { stats: DashboardStats }) {
+function Progress({
+  value
+}: {
+  value: number;
+}) {
   return (
-    <section className="ad-panel">
-      <h2 className="ad-panel-title">
-        <ChartColumnIncreasing />
-        Average Ratings
-        <small>(out of 5)</small>
-      </h2>
-
-      <div className="ad-ratings-layout">
-        <CircularChart
-          percentage={(stats.overall / 5) * 100}
-          value={`${stats.overall.toFixed(1)}/5`}
-          label="Overall Rating"
+    <div style={{ minWidth: 110 }}>
+      <div className="ad-rating-track">
+        <div
+          className="ad-rating-fill teal"
+          style={{
+            width: `${Math.max(0, Math.min(100, value))}%`
+          }}
         />
-
-        <div className="ad-rating-bars">
-          <RatingBar
-            title="Teaching Effectiveness"
-            value={stats.teaching}
-          />
-
-          <RatingBar
-            title="Content Quality"
-            value={stats.content}
-            teal
-          />
-
-          <RatingBar
-            title="Pace & Flow"
-            value={stats.pace}
-          />
-        </div>
       </div>
-    </section>
+      <small>{percent(value)}</small>
+    </div>
   );
 }
 
-function FeedbackStatus({ stats }: { stats: DashboardStats }) {
-  const pendingPercent = Math.max(0, 100 - stats.completion).toFixed(1);
+function DataTable({
+  columns,
+  rows
+}: {
+  columns: { label: string; key: string; render?: (row: DataRow) => ReactNode }[];
+  rows: DataRow[];
+}) {
+  if (!rows.length) {
+    return <p style={{ color: '#a9a5bd' }}>No matching records found.</p>;
+  }
 
   return (
-    <section className="ad-panel">
-      <h2 className="ad-panel-title teal-title">
-        <CircleCheck />
-        Feedback Status
-      </h2>
+    <div style={{ overflowX: 'auto' }}>
+      <table style={tableStyle}>
+        <thead>
+          <tr>
+            {columns.map(column => (
+              <th key={column.key} style={cellStyle}>
+                {column.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={index}>
+              {columns.map(column => (
+                <td key={column.key} style={cellStyle}>
+                  {column.render
+                    ? column.render(row)
+                    : String(row[column.key] ?? '—')}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
-      <div className="ad-status-layout">
-        <CircularChart
-          percentage={stats.completion}
-          value={`${stats.completion}%`}
-          label="Completed"
-          dual
+function RatingTrend({
+  points,
+  labelKey
+}: {
+  points: { label: string; value: number; count: number }[];
+  labelKey?: string;
+}) {
+  if (!points.length) {
+    return <p>No dated feedback is available yet.</p>;
+  }
+
+  const width = 740;
+  const height = 230;
+  const left = 45;
+  const right = 20;
+  const top = 18;
+  const bottom = 45;
+
+  const x = (index: number) =>
+    left + index * (width - left - right) / Math.max(1, points.length - 1);
+
+  const y = (value: number) =>
+    top + (5 - value) * (height - top - bottom) / 5;
+
+  const coordinates = points
+    .map((point, index) => `${x(index)},${y(point.value)}`)
+    .join(' ');
+
+  return (
+    <div style={{ overflowX: 'auto' }}>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label={labelKey || 'Average overall rating trend'}
+        style={{ width: '100%', minWidth: 380 }}
+      >
+        {[1, 2, 3, 4, 5].map(value => (
+          <g key={value}>
+            <line
+              x1={left}
+              x2={width - right}
+              y1={y(value)}
+              y2={y(value)}
+              stroke="rgba(167,139,250,.2)"
+            />
+            <text
+              x={left - 12}
+              y={y(value) + 4}
+              fill="#a9a5bd"
+              fontSize="12"
+              textAnchor="end"
+            >
+              {value}
+            </text>
+          </g>
+        ))}
+        <polyline
+          points={coordinates}
+          fill="none"
+          stroke="#14d1c4"
+          strokeWidth="3"
+          strokeLinejoin="round"
         />
-
-        <div className="ad-status-legend">
-          <div className="ad-legend-item">
-            <span className="ad-legend-square purple" />
-
-            <div>
-              <strong>Feedback Received</strong>
-              <small>
-                {stats.received} ({stats.completion}%)
-              </small>
-            </div>
-          </div>
-
-          <div className="ad-legend-item">
-            <span className="ad-legend-square teal" />
-
-            <div>
-              <strong>Pending Feedback</strong>
-              <small>
-                {stats.pending} ({pendingPercent}%)
-              </small>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
+        {points.map((point, index) => (
+          <g key={`${point.label}-${index}`}>
+            <circle
+              cx={x(index)}
+              cy={y(point.value)}
+              r="5"
+              fill="#a855f7"
+            >
+              <title>
+                {`${point.label}: ${formatNumber(point.value)} / 5 (${point.count} responses)`}
+              </title>
+            </circle>
+            {(points.length <= 8 ||
+              index % Math.ceil(points.length / 8) === 0) && (
+              <text
+                x={x(index)}
+                y={height - 13}
+                fill="#a9a5bd"
+                fontSize="11"
+                textAnchor="middle"
+              >
+                {point.label.slice(5)}
+              </text>
+            )}
+          </g>
+        ))}
+      </svg>
+    </div>
   );
 }
 
-function FeedbackTrend() {
-  return (
-    <section className="ad-panel">
-      <h2 className="ad-panel-title teal-title">
-        <TrendingUp />
-        Feedback Trend
-      </h2>
-
-      <div className="ad-trend-placeholder">
-        <TrendingUp size={38} />
-
-        <strong>Feedback submissions over time</strong>
-
-        <p>
-          The monthly trend chart will appear when historical
-          submission dates are connected from Google Sheets.
-        </p>
-      </div>
-    </section>
-  );
-}
-
-function KeyInsights({ stats }: { stats: DashboardStats }) {
-  return (
-    <section className="ad-panel">
-      <h2 className="ad-panel-title teal-title">
-        <Layers3 />
-        Key Insights
-      </h2>
-
-      <div className="ad-insights">
-        <div className="ad-insight">
-          <div className="ad-insight-icon">
-            <UsersRound />
-          </div>
-
-          <div>
-            <strong>{stats.batches} Batches</strong>
-            <span>Registered learner batches</span>
-          </div>
-        </div>
-
-        <div className="ad-insight">
-          <div className="ad-insight-icon">
-            <Layers3 />
-          </div>
-
-          <div>
-            <strong>{stats.modules} Modules</strong>
-            <span>Batch-module assignments</span>
-          </div>
-        </div>
-
-        <div className="ad-insight">
-          <div className="ad-insight-icon attention">
-            <TriangleAlert />
-          </div>
-
-          <div>
-            <strong className="ad-attention-text">
-              {stats.attention} Need Attention
-            </strong>
-
-            <span>Feedback entries rated below 3</span>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function Overview({ stats }: { stats: DashboardStats }) {
+function Overview({
+  stats,
+  details
+}: {
+  stats: OverviewData;
+  details: OverviewDetails;
+}) {
   return (
     <>
       <div className="ad-page-heading">
-        <h1>Overview</h1>
-
-        <p>
-          Overall feedback performance and key insights across
-          batches, modules and trainers.
-        </p>
+        <h1>Dashboard Overview</h1>
+        <p>Live course feedback performance and response statistics.</p>
       </div>
 
-      <div className="ad-metric-grid">
-        <MetricCard
-          title="Total Learners"
-          value={stats.learners}
-          icon={<UsersRound />}
-        />
-
-        <MetricCard
-          title="Feedback Received"
-          value={stats.received}
-          icon={<ClipboardCheck />}
-          accent="teal"
-        />
-
-        <MetricCard
-          title="Pending Feedback"
-          value={stats.pending}
-          icon={<Hourglass />}
-          accent="neutral"
-        />
-
-        <MetricCard
-          title="Completion Rate"
-          value={`${stats.completion}%`}
-          icon={<CircleCheck />}
-        />
-      </div>
+      <Metrics items={[
+        { label: 'Total Responses', value: stats.receivedFeedback },
+        { label: 'Registered Learners', value: stats.totalLearners },
+        { label: 'Pending Responses', value: stats.pendingFeedback },
+        { label: 'Completion Rate', value: percent(stats.completionRate) },
+        { label: 'Average Overall', value: formatNumber(stats.averageOverall) },
+        { label: 'Batches', value: stats.totalBatches },
+        { label: 'Batch-Module Assignments', value: stats.totalModules },
+        { label: 'Rejected Rows', value: details.rejectedRows }
+      ]} />
 
       <div className="ad-dashboard-grid">
-        <AverageRatings stats={stats} />
-        <FeedbackStatus stats={stats} />
-        <FeedbackTrend />
-        <KeyInsights stats={stats} />
+        <Panel title="Average Ratings">
+          <div className="ad-rating-bars" style={{
+            paddingLeft: 0,
+            borderLeft: 'none'
+          }}>
+            <RatingTrack label="Overall" value={stats.averageOverall} />
+            <RatingTrack label="Teaching" value={stats.averageTeaching} />
+            <RatingTrack label="Content" value={stats.averageContent} />
+            <RatingTrack label="Pace" value={stats.averagePace} />
+          </div>
+        </Panel>
+
+        <Panel title="Feedback Status">
+          <Metrics items={[
+            { label: 'Expected', value: stats.expectedFeedback },
+            { label: 'Received', value: stats.receivedFeedback },
+            { label: 'Pending', value: stats.pendingFeedback },
+            { label: 'Low-rated Responses', value: stats.needsAttention }
+          ]} />
+          <Progress value={stats.completionRate} />
+        </Panel>
+      </div>
+
+      <div style={{ marginTop: 18 }}>
+        <Panel title="Week-by-Week Overall Rating">
+          <RatingTrend points={details.weeklyTrend.map(item => ({
+            label: item.week,
+            value: item.averageOverall,
+            count: item.responses
+          }))} />
+        </Panel>
       </div>
     </>
   );
 }
 
-/**
- * BATCH COMPARISON
- */
-
 function BatchComparison({
-  data,
+  batches,
+  modules
 }: {
-  data: BatchComparisonData;
+  batches: BatchRow[];
+  modules: ModuleRow[];
 }) {
-  const [sortBy, setSortBy] = useState<
-    'name' | 'completion' | 'rating' | 'pending'
-  >('completion');
+  const [batchFilter, setBatchFilter] = useState('All');
+  const [moduleFilter, setModuleFilter] = useState('All');
 
-  const [search, setSearch] = useState('');
-
-  const batches = [...data.batches]
-    .filter((batch) =>
-      batch.batchCode.toLowerCase().includes(search.toLowerCase())
-    )
-    .sort((a, b) => {
-      if (sortBy === 'completion') {
-        return b.completionRate - a.completionRate;
-      }
-
-      if (sortBy === 'rating') {
-        return b.averageOverall - a.averageOverall;
-      }
-
-      if (sortBy === 'pending') {
-        return b.pendingFeedback - a.pendingFeedback;
-      }
-
-      return a.batchCode.localeCompare(b.batchCode);
-    });
-
-  const totalLearners = data.batches.reduce(
-    (sum, batch) => sum + batch.totalLearners,
-    0
+  const filtered = modules.filter(row =>
+    (batchFilter === 'All' || row.batchCode === batchFilter) &&
+    (moduleFilter === 'All' || row.module === moduleFilter)
   );
-
-  const totalExpected = data.batches.reduce(
-    (sum, batch) => sum + batch.expectedFeedback,
-    0
-  );
-
-  const totalReceived = data.batches.reduce(
-    (sum, batch) => sum + batch.receivedFeedback,
-    0
-  );
-
-  const totalPending = data.batches.reduce(
-    (sum, batch) => sum + batch.pendingFeedback,
-    0
-  );
-
-  const overallCompletion = totalExpected
-    ? (totalReceived / totalExpected) * 100
-    : 0;
-
-  const ratingWeight = data.batches.reduce(
-    (sum, batch) =>
-      sum + batch.averageOverall * batch.receivedFeedback,
-    0
-  );
-
-  const overallRating = totalReceived
-    ? ratingWeight / totalReceived
-    : 0;
-
-  const cellStyle: React.CSSProperties = {
-    padding: '15px 14px',
-    borderBottom: '1px solid rgba(255,255,255,0.09)',
-    textAlign: 'left',
-    whiteSpace: 'nowrap',
-    fontSize: 13,
-  };
-
-  const headerStyle: React.CSSProperties = {
-    ...cellStyle,
-    color: '#c8b6f3',
-    fontWeight: 700,
-    background: 'rgba(155,79,224,0.12)',
-  };
 
   return (
     <>
       <div className="ad-page-heading">
         <h1>Batch Comparison</h1>
-
-        <p>
-          Compare feedback completion, participation and average
-          ratings across all registered batches.
-        </p>
+        <p>Compare ratings and response rates across batches and modules.</p>
       </div>
 
-      <div className="ad-metric-grid">
-        <MetricCard
-          title="Total Batches"
-          value={data.totalBatches}
-          icon={<Layers3 />}
-        />
+      <Metrics items={[
+        { label: 'Total Batches', value: batches.length },
+        {
+          label: 'Total Responses',
+          value: batches.reduce((sum, b) => sum + b.receivedFeedback, 0)
+        },
+        {
+          label: 'Low Response Modules',
+          value: modules.filter(m => m.lowResponse).length
+        },
+        {
+          label: 'Total Pending',
+          value: batches.reduce((sum, b) => sum + b.pendingFeedback, 0)
+        }
+      ]} />
 
-        <MetricCard
-          title="Total Learners"
-          value={totalLearners}
-          icon={<UsersRound />}
-          accent="teal"
-        />
-
-        <MetricCard
-          title="Feedback Pending"
-          value={totalPending}
-          icon={<Hourglass />}
-          accent="neutral"
-        />
-
-        <MetricCard
-          title="Overall Completion"
-          value={`${overallCompletion.toFixed(1)}%`}
-          icon={<CircleCheck />}
-        />
-      </div>
-
-      <section className="ad-panel" style={{ marginBottom: 22 }}>
-        <h2 className="ad-panel-title">
-          <ChartColumnIncreasing />
-          Batch Completion Comparison
-        </h2>
-
-        <p style={{ color: '#b9b2ce', fontSize: 13, marginBottom: 22 }}>
-          Percentage of expected feedback received from each batch.
-        </p>
-
-        {batches.length === 0 ? (
-          <p>No matching batches found.</p>
-        ) : (
-          <div style={{ display: 'grid', gap: 20 }}>
-            {batches.map((batch) => (
-              <div key={batch.batchCode}>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                    marginBottom: 9,
-                    fontSize: 13,
-                  }}
-                >
-                  <strong>{batch.batchCode}</strong>
-
-                  <span style={{ color: '#c7b6ee' }}>
-                    {batch.completionRate.toFixed(1)}%
-                    {' · '}
-                    {batch.receivedFeedback}/{batch.expectedFeedback}
-                  </span>
-                </div>
-
-                <div
-                  style={{
-                    height: 13,
-                    background: 'rgba(255,255,255,0.09)',
-                    borderRadius: 20,
-                    overflow: 'hidden',
-                  }}
-                >
-                  <div
-                    style={{
-                      height: '100%',
-                      width: `${Math.max(
-                        0,
-                        Math.min(100, batch.completionRate)
-                      )}%`,
-                      borderRadius: 20,
-                      background:
-                        'linear-gradient(90deg, #9751e6, #14d1c4)',
-                      transition: 'width 0.3s ease',
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="ad-panel" style={{ marginBottom: 22 }}>
-        <h2 className="ad-panel-title teal-title">
-          <ClipboardCheck />
-          Batch-wise Feedback Report
-        </h2>
-
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: 12,
-            margin: '20px 0',
-          }}
-        >
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search batch code..."
-            aria-label="Search batch code"
-            style={{
-              flex: '1 1 220px',
-              minWidth: 0,
-              padding: '12px 14px',
-              borderRadius: 10,
-              border: '1px solid rgba(255,255,255,0.18)',
-              background: 'rgba(255,255,255,0.06)',
-              color: 'inherit',
-              fontSize: 13,
-            }}
-          />
-
-          <select
-            value={sortBy}
-            onChange={(event) =>
-              setSortBy(
-                event.target.value as
-                  'name' | 'completion' | 'rating' | 'pending'
-              )
+      <Panel title="Batch Summary">
+        <DataTable
+          columns={[
+            { key: 'batchCode', label: 'Batch' },
+            { key: 'totalLearners', label: 'Learners' },
+            { key: 'receivedFeedback', label: 'Responses' },
+            { key: 'pendingFeedback', label: 'Pending' },
+            {
+              key: 'completionRate',
+              label: 'Response Rate',
+              render: row => <Progress value={Number(row.completionRate)} />
+            },
+            {
+              key: 'averageOverall',
+              label: 'Overall Rating',
+              render: row => formatNumber(Number(row.averageOverall))
+            },
+            {
+              key: 'flag',
+              label: 'Status',
+              render: row => Number(row.completionRate) < 50
+                ? <strong style={{ color: '#fca5a5' }}>Low Response</strong>
+                : 'On Track'
             }
-            aria-label="Sort batches"
-            style={{
-              padding: '12px 14px',
-              borderRadius: 10,
-              border: '1px solid rgba(255,255,255,0.18)',
-              background: '#211936',
-              color: '#ffffff',
-              fontSize: 13,
-            }}
-          >
-            <option value="completion">Highest Completion</option>
-            <option value="rating">Highest Rating</option>
-            <option value="pending">Most Pending</option>
-            <option value="name">Batch Name</option>
-          </select>
-        </div>
+          ]}
+          rows={batches as unknown as DataRow[]}
+        />
+      </Panel>
 
-        <div style={{ overflowX: 'auto' }}>
-          <table
-            style={{
-              width: '100%',
-              borderCollapse: 'collapse',
-              minWidth: 790,
-              color: 'inherit',
-            }}
-          >
-            <thead>
-              <tr>
-                <th style={headerStyle}>Batch Code</th>
-                <th style={headerStyle}>Learners</th>
-                <th style={headerStyle}>Expected</th>
-                <th style={headerStyle}>Received</th>
-                <th style={headerStyle}>Pending</th>
-                <th style={headerStyle}>Completion</th>
-                <th style={headerStyle}>Avg. Rating</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {batches.map((batch) => (
-                <tr key={batch.batchCode}>
-                  <td style={cellStyle}>
-                    <strong>{batch.batchCode}</strong>
-                  </td>
-
-                  <td style={cellStyle}>
-                    {batch.totalLearners}
-                  </td>
-
-                  <td style={cellStyle}>
-                    {batch.expectedFeedback}
-                  </td>
-
-                  <td style={cellStyle}>
-                    <span style={{ color: '#45d7c7' }}>
-                      {batch.receivedFeedback}
-                    </span>
-                  </td>
-
-                  <td style={cellStyle}>
-                    <span
-                      style={{
-                        color:
-                          batch.pendingFeedback > 0
-                            ? '#f5bb79'
-                            : '#45d7c7',
-                      }}
-                    >
-                      {batch.pendingFeedback}
-                    </span>
-                  </td>
-
-                  <td style={cellStyle}>
-                    <strong>
-                      {batch.completionRate.toFixed(1)}%
-                    </strong>
-                  </td>
-
-                  <td style={cellStyle}>
-                    {batch.receivedFeedback > 0
-                      ? `${batch.averageOverall.toFixed(2)} / 5`
-                      : 'No ratings'}
-                  </td>
-                </tr>
+      <div style={{ marginTop: 18 }}>
+        <Panel title="Batch and Module Breakdown">
+          <div style={{
+            display: 'flex',
+            gap: 12,
+            flexWrap: 'wrap',
+            marginBottom: 18
+          }}>
+            <select
+              aria-label="Filter batch"
+              style={controlStyle}
+              value={batchFilter}
+              onChange={event => setBatchFilter(event.target.value)}
+            >
+              <option value="All">All Batches</option>
+              {batches.map(batch => (
+                <option key={batch.batchCode} value={batch.batchCode}>
+                  {batch.batchCode}
+                </option>
               ))}
+            </select>
+            <select
+              aria-label="Filter module"
+              style={controlStyle}
+              value={moduleFilter}
+              onChange={event => setModuleFilter(event.target.value)}
+            >
+              <option value="All">All Modules</option>
+              {[...new Set(modules.map(m => m.module))].sort().map(module => (
+                <option key={module}>{module}</option>
+              ))}
+            </select>
+          </div>
 
-              {!search && (
-                <tr>
-                  <td style={headerStyle}>
-                    <strong>TOTAL</strong>
-                  </td>
-
-                  <td style={headerStyle}>{totalLearners}</td>
-                  <td style={headerStyle}>{totalExpected}</td>
-                  <td style={headerStyle}>{totalReceived}</td>
-                  <td style={headerStyle}>{totalPending}</td>
-
-                  <td style={headerStyle}>
-                    {overallCompletion.toFixed(1)}%
-                  </td>
-
-                  <td style={headerStyle}>
-                    {totalReceived > 0
-                      ? `${overallRating.toFixed(2)} / 5`
-                      : 'No ratings'}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-
-          {batches.length === 0 && (
-            <p style={{ padding: 18 }}>
-              No batches match your search.
-            </p>
-          )}
-        </div>
-      </section>
-
-      <section className="ad-panel">
-        <h2 className="ad-panel-title teal-title">
-          <TrendingUp />
-          Batch Rating Comparison
-        </h2>
-
-        <p style={{ color: '#b9b2ce', fontSize: 13, marginBottom: 22 }}>
-          Average overall feedback rating out of 5.
-        </p>
-
-        <div style={{ display: 'grid', gap: 18 }}>
-          {batches.map((batch) => (
-            <RatingBar
-              key={batch.batchCode}
-              title={batch.batchCode}
-              value={batch.averageOverall}
-              teal
-            />
-          ))}
-        </div>
-      </section>
+          <DataTable
+            columns={[
+              { key: 'batchCode', label: 'Batch' },
+              { key: 'module', label: 'Module' },
+              { key: 'trainer', label: 'Trainer' },
+              { key: 'registeredLearners', label: 'Learners' },
+              { key: 'responses', label: 'Responses' },
+              {
+                key: 'responseRate',
+                label: 'Response Rate',
+                render: row => <Progress value={Number(row.responseRate)} />
+              },
+              {
+                key: 'averageOverall',
+                label: 'Rating',
+                render: row => formatNumber(Number(row.averageOverall))
+              },
+              {
+                key: 'lowResponse',
+                label: 'Status',
+                render: row => row.lowResponse
+                  ? <strong style={{ color: '#fca5a5' }}>Low Response</strong>
+                  : 'On Track'
+              }
+            ]}
+            rows={filtered as unknown as DataRow[]}
+          />
+        </Panel>
+      </div>
     </>
   );
 }
 
-const descriptions: Record<Section, string> = {
-  Overview: '',
-  'Batch Comparison':
-    'Compare feedback completion and ratings across batches.',
-  'Pending Feedback':
-    'Identify outstanding feedback and track follow-ups.',
-  'Module Comparison':
-    'Compare module ratings across different batches.',
-  'Trainer Profile':
-    'Review trainer performance, ratings and feedback.',
-  'Needs Attention':
-    'Review low-rated feedback and follow-up actions.',
-};
+function PendingFeedback({
+  rows
+}: {
+  rows: ModuleRow[];
+}) {
+  const [batch, setBatch] = useState('All');
+  const [module, setModule] = useState('All');
 
-function OtherDashboard({ section }: { section: Section }) {
+  const filtered = rows.filter(row =>
+    (batch === 'All' || row.batchCode === batch) &&
+    (module === 'All' || row.module === module)
+  );
+
   return (
     <>
       <div className="ad-page-heading">
-        <h1>{section}</h1>
-        <p>{descriptions[section]}</p>
+        <h1>Pending Feedback</h1>
+        <p>Identify batch-module combinations requiring follow-up.</p>
       </div>
 
-      <section className="ad-panel ad-coming-soon">
-        <div className="ad-coming-icon">
-          <ChartColumnIncreasing />
+      <Metrics items={[
+        {
+          label: 'Outstanding Responses',
+          value: filtered.reduce((sum, row) => sum + row.pending, 0)
+        },
+        {
+          label: 'Batch-Module Combinations',
+          value: filtered.length
+        }
+      ]} />
+
+      <Panel title="Pending Feedback by Batch and Module">
+        <div style={{
+          display: 'flex',
+          gap: 12,
+          flexWrap: 'wrap',
+          marginBottom: 18
+        }}>
+          <select
+            aria-label="Select batch"
+            style={controlStyle}
+            value={batch}
+            onChange={event => setBatch(event.target.value)}
+          >
+            <option value="All">All Batches</option>
+            {[...new Set(rows.map(r => r.batchCode))].sort().map(value => (
+              <option key={value}>{value}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Select module"
+            style={controlStyle}
+            value={module}
+            onChange={event => setModule(event.target.value)}
+          >
+            <option value="All">All Modules</option>
+            {[...new Set(rows.map(r => r.module))].sort().map(value => (
+              <option key={value}>{value}</option>
+            ))}
+          </select>
         </div>
 
-        <h2>{section}</h2>
-
-        <p>
-          This section will display information from your
-          Google Sheets database.
-        </p>
-
-        <span>
-          Charts, filters and tables will be added when the
-          dashboard backend is connected.
-        </span>
-      </section>
+        <DataTable
+          columns={[
+            { key: 'batchCode', label: 'Batch' },
+            { key: 'module', label: 'Module' },
+            { key: 'trainer', label: 'Trainer' },
+            { key: 'registeredLearners', label: 'Registered' },
+            { key: 'responses', label: 'Submitted' },
+            { key: 'pending', label: 'Pending' },
+            {
+              key: 'responseRate',
+              label: 'Response Rate',
+              render: row => <Progress value={Number(row.responseRate)} />
+            }
+          ]}
+          rows={filtered as unknown as DataRow[]}
+        />
+      </Panel>
+      <p style={{ color: '#a9a5bd', marginTop: 16, fontSize: 13 }}>
+        Individual learner contact details will be available after secure admin
+        access is implemented.
+      </p>
     </>
   );
 }
 
-/**
- * MAIN ADMIN DASHBOARD
- */
+function ModuleComparison({
+  rows
+}: {
+  rows: ModuleRow[];
+}) {
+  const modules = [...new Set(rows.map(row => row.module))].sort();
+  const [selected, setSelected] = useState(modules[0] || '');
+  const filtered = rows.filter(row => row.module === selected);
+
+  return (
+    <>
+      <div className="ad-page-heading">
+        <h1>Module Comparison</h1>
+        <p>Compare the same module across different batches and trainers.</p>
+      </div>
+
+      <Panel title="Select Module">
+        <select
+          aria-label="Choose module"
+          style={controlStyle}
+          value={selected}
+          onChange={event => setSelected(event.target.value)}
+        >
+          {modules.map(module => (
+            <option key={module}>{module}</option>
+          ))}
+        </select>
+      </Panel>
+
+      <div style={{ marginTop: 18 }}>
+        <Panel title={`${selected || 'Module'} — Batch Comparison`}>
+          <DataTable
+            columns={[
+              { key: 'batchCode', label: 'Batch' },
+              { key: 'trainer', label: 'Trainer' },
+              { key: 'responses', label: 'Responses' },
+              {
+                key: 'responseRate',
+                label: 'Response Rate',
+                render: row => <Progress value={Number(row.responseRate)} />
+              },
+              {
+                key: 'averageOverall',
+                label: 'Overall',
+                render: row => formatNumber(Number(row.averageOverall))
+              },
+              {
+                key: 'averageTeaching',
+                label: 'Teaching',
+                render: row => formatNumber(Number(row.averageTeaching))
+              },
+              {
+                key: 'averageContent',
+                label: 'Content',
+                render: row => formatNumber(Number(row.averageContent))
+              },
+              {
+                key: 'averagePace',
+                label: 'Pace',
+                render: row => formatNumber(Number(row.averagePace))
+              }
+            ]}
+            rows={filtered as unknown as DataRow[]}
+          />
+        </Panel>
+      </div>
+    </>
+  );
+}
+
+function TrainerProfile({
+  trainers,
+  trends
+}: {
+  trainers: TrainerRow[];
+  trends: TrainerTrend[];
+}) {
+  const [selected, setSelected] = useState(trainers[0]?.trainer || '');
+  const trainer = trainers.find(item => item.trainer === selected);
+  const filteredTrends = trends
+    .filter(item => item.trainer === selected)
+    .sort((a, b) => a.month.localeCompare(b.month));
+
+  return (
+    <>
+      <div className="ad-page-heading">
+        <h1>Trainer Profile</h1>
+        <p>Review trainer performance across modules, batches and time.</p>
+      </div>
+
+      <Panel title="Select Trainer">
+        <select
+          aria-label="Choose trainer"
+          style={controlStyle}
+          value={selected}
+          onChange={event => setSelected(event.target.value)}
+        >
+          {trainers.map(item => (
+            <option key={item.trainer}>{item.trainer}</option>
+          ))}
+        </select>
+      </Panel>
+
+      {trainer && (
+        <>
+          <div style={{ marginTop: 18 }}>
+            <Metrics items={[
+              { label: 'Responses', value: trainer.responses },
+              { label: 'Overall', value: formatNumber(trainer.averageOverall) },
+              { label: 'Teaching', value: formatNumber(trainer.averageTeaching) },
+              { label: 'Content', value: formatNumber(trainer.averageContent) },
+              { label: 'Pace', value: formatNumber(trainer.averagePace) }
+            ]} />
+          </div>
+
+          <Panel title="Trainer Rating Trend by Month">
+            <RatingTrend points={filteredTrends.map(item => ({
+              label: item.month,
+              value: item.averageOverall,
+              count: item.responses
+            }))} />
+          </Panel>
+
+          <div style={{ marginTop: 18 }}>
+            <Panel title="Performance by Batch and Module">
+              <DataTable
+                columns={[
+                  { key: 'batchCode', label: 'Batch' },
+                  { key: 'module', label: 'Module' },
+                  { key: 'responses', label: 'Responses' },
+                  {
+                    key: 'averageOverall',
+                    label: 'Average Overall',
+                    render: row => formatNumber(Number(row.averageOverall))
+                  }
+                ]}
+                rows={trainer.breakdown as unknown as DataRow[]}
+              />
+            </Panel>
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+function NeedsAttention({
+  rows
+}: {
+  rows: {
+    batchCode: string;
+    module: string;
+    trainer: string;
+    responses: number;
+    averageOverall: number;
+    responseRate: number;
+    status: string;
+  }[];
+}) {
+  return (
+    <>
+      <div className="ad-page-heading">
+        <h1>Needs Attention</h1>
+        <p>Batch-module combinations with average overall ratings below 3.</p>
+      </div>
+
+      <Metrics items={[
+        { label: 'Combinations Requiring Review', value: rows.length },
+        {
+          label: 'Affected Batches',
+          value: new Set(rows.map(row => row.batchCode)).size
+        }
+      ]} />
+
+      <Panel title="Low-Rated Batch and Module Combinations">
+        <DataTable
+          columns={[
+            { key: 'batchCode', label: 'Batch' },
+            { key: 'module', label: 'Module' },
+            { key: 'trainer', label: 'Trainer' },
+            { key: 'responses', label: 'Responses' },
+            {
+              key: 'averageOverall',
+              label: 'Average Rating',
+              render: row => (
+                <strong style={{ color: '#fca5a5' }}>
+                  {formatNumber(Number(row.averageOverall))}
+                </strong>
+              )
+            },
+            {
+              key: 'responseRate',
+              label: 'Response Rate',
+              render: row => <Progress value={Number(row.responseRate)} />
+            },
+            { key: 'status', label: 'Status' }
+          ]}
+          rows={rows as unknown as DataRow[]}
+        />
+      </Panel>
+
+      <p style={{ color: '#a9a5bd', marginTop: 16, fontSize: 13 }}>
+        Action Taken and follow-up notes will be enabled when secure
+        administrator access and write permissions are configured.
+      </p>
+    </>
+  );
+}
 
 export default function AdminDashboard() {
   const [section, setSection] = useState<Section>('Overview');
-
-  const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [data, setData] = useState<Record<string, unknown>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-
-  const [batchData, setBatchData] =
-    useState<BatchComparisonData | null>(null);
-
-  const [batchLoading, setBatchLoading] = useState(false);
-  const [batchError, setBatchError] = useState('');
+  const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
 
-    async function loadDashboard() {
+    async function load() {
+      setLoading(true);
+      setError('');
+
       try {
-        setLoading(true);
-        setError('');
-
-        const response = await fetch('/api/dashboard', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            action: 'getDashboardOverview',
-          }),
-          signal: controller.signal,
-        });
-
-        const result = await response.json();
-
-        if (!response.ok || result.success !== true || !result.data) {
-          throw new Error(
-            result.error || 'Unable to load dashboard statistics.'
-          );
-        }
-
-        const data = result.data;
-
-        const fields = [
-          'totalLearners',
-          'totalBatches',
-          'totalModules',
-          'receivedFeedback',
-          'pendingFeedback',
-          'completionRate',
-          'averageOverall',
-          'averageTeaching',
-          'averageContent',
-          'averagePace',
-          'needsAttention',
-        ];
-
-        for (const field of fields) {
-          if (
-            typeof data[field] !== 'number' ||
-            !Number.isFinite(data[field])
-          ) {
-            throw new Error(
-              'Dashboard statistics are incomplete.'
-            );
-          }
-        }
+        const actions = sectionActions[section];
+        const results = await Promise.all(
+          actions.map(action => requestDashboard(action, controller.signal))
+        );
 
         if (!controller.signal.aborted) {
-          setStats({
-            learners: data.totalLearners,
-            batches: data.totalBatches,
-            modules: data.totalModules,
-            received: data.receivedFeedback,
-            pending: data.pendingFeedback,
-            completion: data.completionRate,
-            overall: data.averageOverall,
-            teaching: data.averageTeaching,
-            content: data.averageContent,
-            pace: data.averagePace,
-            attention: data.needsAttention,
+          const next: Record<string, unknown> = {};
+          actions.forEach((action, index) => {
+            next[action] = results[index];
           });
+          setData(next);
         }
       } catch (err) {
         if (!controller.signal.aborted) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : 'Unable to load dashboard statistics.'
-          );
+          setError(err instanceof Error ? err.message : 'Dashboard error.');
         }
       } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
-    void loadDashboard();
-
+    void load();
     return () => controller.abort();
-  }, []);
+  }, [section, refresh]);
 
-  useEffect(() => {
-    if (section !== 'Batch Comparison' || batchData) {
-      return;
-    }
+  const overview = data.getDashboardOverview as OverviewData | undefined;
+  const details = data.getDashboardOverviewDetails as OverviewDetails | undefined;
 
-    const controller = new AbortController();
+  const batchData = data.getDashboardBatchComparison as
+    { totalBatches: number; batches: BatchRow[] } | undefined;
 
-    async function loadBatchComparison() {
-      try {
-        setBatchLoading(true);
-        setBatchError('');
+  const batchModules = data.getDashboardBatchModules as
+    { rows: ModuleRow[] } | undefined;
 
-        const response = await fetch('/api/dashboard', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            action: 'getDashboardBatchComparison',
-          }),
-          signal: controller.signal,
-        });
+  const pending = data.getDashboardPendingFeedback as
+    { rows: ModuleRow[] } | undefined;
 
-        const result = await response.json();
+  const moduleComparison = data.getDashboardModuleComparison as
+    { modules: string[]; rows: ModuleRow[] } | undefined;
 
-        if (
-          !response.ok ||
-          result.success !== true ||
-          !result.data
-        ) {
-          throw new Error(
-            result.error || 'Unable to load batch comparison.'
-          );
-        }
+  const trainerProfiles = data.getDashboardTrainerProfiles as
+    { trainers: TrainerRow[]; trends: TrainerTrend[] } | undefined;
 
-        const data = result.data;
-
-        if (
-          !Array.isArray(data.batches) ||
-          typeof data.totalBatches !== 'number'
-        ) {
-          throw new Error(
-            'Batch comparison data is incomplete.'
-          );
-        }
-
-        const numericFields: (keyof BatchStats)[] = [
-          'totalLearners',
-          'expectedFeedback',
-          'receivedFeedback',
-          'pendingFeedback',
-          'completionRate',
-          'averageOverall',
-        ];
-
-        for (const batch of data.batches) {
-          if (
-            !batch ||
-            typeof batch.batchCode !== 'string'
-          ) {
-            throw new Error('Invalid batch information.');
-          }
-
-          for (const field of numericFields) {
-            if (
-              typeof batch[field] !== 'number' ||
-              !Number.isFinite(batch[field] as number)
-            ) {
-              throw new Error(
-                'Batch statistics are incomplete.'
-              );
-            }
-          }
-        }
-
-        if (!controller.signal.aborted) {
-          setBatchData({
-            totalBatches: data.totalBatches,
-            batches: data.batches,
-          });
-        }
-      } catch (err) {
-        if (!controller.signal.aborted) {
-          setBatchError(
-            err instanceof Error
-              ? err.message
-              : 'Unable to load batch comparison.'
-          );
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setBatchLoading(false);
-        }
-      }
-    }
-
-    void loadBatchComparison();
-
-    return () => controller.abort();
-  }, [section, batchData]);
-
-  function retryBatchComparison() {
-    setBatchData(null);
-    setBatchError('');
-    setSection('Overview');
-
-    // Return to Batch Comparison after state update
-    // through a fresh user selection.
-  }
+  const attention = data.getDashboardNeedsAttention as
+    { total: number; rows: {
+      batchCode: string;
+      module: string;
+      trainer: string;
+      responses: number;
+      averageOverall: number;
+      responseRate: number;
+      status: string;
+    }[] } | undefined;
 
   return (
     <div className="ad-app">
-      <BackgroundWaves />
+      <div className="ad-background" aria-hidden="true">
+        <div className="ad-glow ad-glow-purple" />
+        <div className="ad-glow ad-glow-teal" />
+      </div>
 
       <header className="ad-header">
         <div className="ad-header-brand">
           <GraduationCap className="ad-brand-icon" />
-
           <strong>Course Feedback Portal</strong>
-
           <span className="ad-header-separator" />
-
-          <span className="ad-header-label">
-            Admin Dashboard
-          </span>
+          <span className="ad-header-label">Admin Dashboard</span>
         </div>
 
         <div className="ad-header-actions">
@@ -1084,7 +977,6 @@ export default function AdminDashboard() {
             <CalendarDays size={17} />
             Live Dashboard
           </span>
-
           <a href="/" className="ad-back-button">
             <ArrowLeft size={17} />
             Back to Learner Portal
@@ -1095,81 +987,95 @@ export default function AdminDashboard() {
       <div className="ad-shell">
         <aside className="ad-sidebar">
           <nav aria-label="Admin navigation">
-            {navigation.map((item) => (
+            {navigation.map(item => (
               <button
                 key={item.name}
                 type="button"
-                className={`ad-nav-item ${
-                  section === item.name ? 'active' : ''
-                }`}
+                className={`ad-nav-item ${section === item.name ? 'active' : ''}`}
                 onClick={() => setSection(item.name)}
-                aria-current={
-                  section === item.name ? 'page' : undefined
-                }
+                aria-current={section === item.name ? 'page' : undefined}
               >
                 {item.icon}
                 <span>{item.name}</span>
               </button>
             ))}
           </nav>
-
           <div className="ad-sidebar-footer">
             <Clock3 size={14} />
-            <span>Live dashboard statistics</span>
+            <span>Aggregate dashboard statistics</span>
           </div>
         </aside>
 
         <main className="ad-main">
-          {section === 'Overview' ? (
-            loading ? (
-              <section className="ad-panel" role="status">
-                Loading live dashboard statistics...
-              </section>
-            ) : error ? (
-              <section className="ad-panel" role="alert">
-                <h2>Unable to load dashboard</h2>
-                <p>{error}</p>
+          <div style={{
+            display: 'flex',
+            justifyContent: 'flex-end',
+            marginBottom: 16
+          }}>
+            <button
+              type="button"
+              onClick={() => setRefresh(value => value + 1)}
+              style={{
+                ...controlStyle,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                cursor: 'pointer'
+              }}
+              disabled={loading}
+            >
+              <RefreshCw size={16} />
+              Refresh
+            </button>
+          </div>
 
-                <button
-                  type="button"
-                  onClick={() => window.location.reload()}
-                >
-                  Try again
-                </button>
-              </section>
-            ) : stats ? (
-              <Overview stats={stats} />
-            ) : (
-              <section className="ad-panel" role="alert">
-                No dashboard data available.
-              </section>
-            )
-          ) : section === 'Batch Comparison' ? (
-            batchLoading ? (
-              <section className="ad-panel" role="status">
-                Loading live batch comparison...
-              </section>
-            ) : batchError ? (
-              <section className="ad-panel" role="alert">
-                <h2>Unable to load Batch Comparison</h2>
-                <p>{batchError}</p>
-
-                <button
-                  type="button"
-                  onClick={retryBatchComparison}
-                >
-                  Try Again
-                </button>
-              </section>
-            ) : batchData ? (
-              <BatchComparison data={batchData} />
-            ) : (
-              <section className="ad-panel" role="status">
-                Preparing batch comparison...
-              </section>
-            )
+          {loading ? (
+            <Panel title="Loading Dashboard">
+              <p>Fetching the latest feedback statistics...</p>
+            </Panel>
+          ) : error ? (
+            <Panel title="Unable to Load Dashboard">
+              <p role="alert">{error}</p>
+              <button
+                type="button"
+                style={controlStyle}
+                onClick={() => setRefresh(value => value + 1)}
+              >
+                Try Again
+              </button>
+            </Panel>
           ) : (
-            <OtherDashboard section={section} />
+            <>
+              {section === 'Overview' && overview && details && (
+                <Overview stats={overview} details={details} />
+              )}
+
+              {section === 'Batch Comparison' && batchData && batchModules && (
+                <BatchComparison
+                  batches={batchData.batches}
+                  modules={batchModules.rows}
+                />
+              )}
+
+              {section === 'Pending Feedback' && pending && (
+                <PendingFeedback rows={pending.rows} />
+              )}
+
+              {section === 'Module Comparison' && moduleComparison && (
+                <ModuleComparison rows={moduleComparison.rows} />
+              )}
+
+              {section === 'Trainer Profile' && trainerProfiles && (
+                <TrainerProfile
+                  trainers={trainerProfiles.trainers}
+                  trends={trainerProfiles.trends}
+                />
+              )}
+
+              {section === 'Needs Attention' && attention && (
+                <NeedsAttention rows={attention.rows} />
+              )}
+            </>
           )}
         </main>
       </div>
