@@ -5,30 +5,28 @@
 .portal {
   --text: #202238;
   --muted: #6d7087;
-  --card: rgba(255, 255, 255, .82);
+  --card: rgba(255, 255, 255, 0.82);
   --field: #fff;
   --border: #e1e0ed;
-  --shadow: 0 22px 45px rgba(86, 65, 150, .14);
+  --shadow: 0 22px 45px rgba(86, 65, 150, 0.14);
 
   color: var(--text);
   min-height: 100vh;
-  background:
-    radial-gradient(ellipse at 15% 12%, #aaa6f4 0%, transparent 43%),
+  background: radial-gradient(ellipse at 15% 12%, #aaa6f4 0%, transparent 43%),
     radial-gradient(ellipse at 95% 95%, #f4bfdc 0%, transparent 42%),
     linear-gradient(135deg, #eceaff 0%, #f2f3ff 52%, #fbe9f6 100%);
-  transition: background .25s, color .25s;
+  transition: background 0.25s, color 0.25s;
 }
 
 .portal.dark {
   --text: #f4f1ff;
   --muted: #c5bfdc;
-  --card: rgba(31, 28, 56, .9);
+  --card: rgba(31, 28, 56, 0.9);
   --field: #302b4b;
   --border: #514b70;
-  --shadow: 0 20px 48px rgba(0, 0, 0, .3);
+  --shadow: 0 20px 48px rgba(0, 0, 0, 0.3);
 
-  background:
-    radial-gradient(ellipse at 10% 10%, #39316e 0%, transparent 45%),
+  background: radial-gradient(ellipse at 10% 10%, #39316e 0%, transparent 45%),
     radial-gradient(ellipse at 95% 90%, #633454 0%, transparent 42%),
     linear-gradient(135deg, #161629, #202039 70%, #322139);
 }
@@ -46,7 +44,7 @@
 .brand {
   font-weight: 750;
   font-size: 16px;
-  letter-spacing: -.4px;
+  letter-spacing: -0.4px;
 }
 
 .brand-symbol {
@@ -83,19 +81,19 @@
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  border: 1px solid rgba(255, 255, 255, .6);
-  background: rgba(255, 255, 255, .62);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.62);
   color: #64677d;
   border-radius: 999px;
   padding: 8px 15px;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 2px;
-  box-shadow: 0 5px 17px rgba(95, 89, 159, .08);
+  box-shadow: 0 5px 17px rgba(95, 89, 159, 0.08);
 }
 
 .dark .eyebrow {
-  background: rgba(255, 255, 255, .12);
+  background: rgba(255, 255, 255, 0.12);
   color: #e3dffa;
 }
 
@@ -104,7 +102,7 @@
   height: 8px;
   background: #16b9e7;
   border-radius: 50%;
-  box-shadow: 0 0 0 4px rgba(22, 185, 231, .14);
+  box-shadow: 0 0 0 4px rgba(22, 185, 231, 0.14);
 }
 
 .portal h1 {
@@ -132,7 +130,7 @@
 
 .card {
   background: var(--card);
-  border: 1px solid rgba(255, 255, 255, .66);
+  border: 1px solid rgba(255, 255, 255, 0.66);
   border-radius: 22px;
   padding: 24px;
   box-shadow: var(--shadow);
@@ -196,18 +194,18 @@
   font-size: 14px;
   padding: 14px 15px;
   outline: none;
-  transition: border-color .15s, box-shadow .15s;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .card input:focus,
 .card select:focus,
 .card textarea:focus {
   border-color: #9278ee;
-  box-shadow: 0 0 0 3px rgba(145, 118, 235, .16);
+  box-shadow: 0 0 0 3px rgba(145, 118, 235, 0.16);
 }
 
 .card input:disabled {
-  background: rgba(150, 151, 177, .12);
+  background: rgba(150, 151, 177, 0.12);
   color: var(--muted);
 }
 
@@ -225,8 +223,8 @@
   padding: 16px 20px;
   font-size: 14px;
   font-weight: 750;
-  letter-spacing: .2px;
-  box-shadow: 0 9px 18px rgba(122, 79, 203, .25);
+  letter-spacing: 0.2px;
+  box-shadow: 0 9px 18px rgba(122, 79, 203, 0.25);
   cursor: pointer;
   margin-top: 22px;
 }
@@ -237,7 +235,7 @@
 }
 
 .gradient-button:disabled {
-  opacity: .55;
+  opacity: 0.55;
   cursor: not-allowed;
   box-shadow: none;
 }
@@ -442,5 +440,84 @@
 
   .chips span {
     font-size: 11px;
+  }
+}
+
+/* Remove the internal scrollbar */
+.portal {
+  height: 100vh;
+  min-height: 100vh;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.content {
+  overflow: visible;
+}
+
+.screen,
+.verify-screen,
+.verify-card {
+  height: auto;
+  max-height: none;
+  overflow: visible;
+}
+
+/* Keep the email verification screen within one page */
+.verify-screen {
+  padding-top: 0;
+}
+
+.portal:has(.verify-screen) .content {
+  padding-top: 10px;
+  padding-bottom: 20px;
+}
+
+.portal:has(.verify-screen) .topbar {
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+/* Larger illustration, more compact email section */
+
+/* Give the illustration more horizontal space */
+.portal:has(.verify-screen) .content {
+  padding: 0;
+}
+
+/* Make the left-side form elements more compact */
+.verify-screen h1 {
+  font-size: clamp(30px, 3.2vw, 43px);
+  line-height: 1.15;
+}
+
+.verify-screen .subtitle {
+  font-size: 14px;
+  max-width: 480px;
+  margin-bottom: 22px;
+}
+
+.verify-screen input {
+  max-width: 480px;
+  padding: 12px 14px;
+}
+
+.verify-screen .gradient-button {
+  max-width: 480px;
+  padding: 13px 18px;
+  margin-top: 18px;
+}
+
+.verify-screen .helper {
+  max-width: 480px;
+  text-align: center;
+}
+
+/* Keep the layout responsive */
+@media (max-width: 800px) {
+  .verify-screen input,
+  .verify-screen .gradient-button,
+  .verify-screen .helper {
+    max-width: 100%;
   }
 }
