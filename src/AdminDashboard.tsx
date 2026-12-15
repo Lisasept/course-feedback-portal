@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   GraduationCap, LayoutDashboard, ChartColumnIncreasing,
-  ClipboardClock, Layers3, Presentation, MessageSquareWarning,
+  ClipboardList, Layers3, Presentation, MessageSquareWarning,
   ArrowLeft, CalendarDays, Clock3, RefreshCw,
   MessageSquare, Users, Star, BookOpen, Gauge,
   CheckCircle2, AlertTriangle, TrendingUp, Target,
