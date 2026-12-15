@@ -1,9 +1,13 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  GraduationCap, House, ChartColumnIncreasing,
-  UsersRound, Layers3, UserRound, TriangleAlert,
-  ArrowLeft, CalendarDays, Clock3, RefreshCw
+  GraduationCap, LayoutDashboard, ChartColumnIncreasing,
+  ClipboardClock, Layers3, Presentation, MessageSquareWarning,
+  ArrowLeft, CalendarDays, Clock3, RefreshCw,
+  MessageSquare, Users, Star, BookOpen, Gauge,
+  CheckCircle2, AlertTriangle, TrendingUp, Target,
+  Send, Search, Filter, BarChart3, PieChart,
+  UserRound, ChevronDown, Activity, ClipboardList
 } from 'lucide-react';
 import './AdminDashboard.css';
 
@@ -14,9 +18,6 @@ type Section =
   | 'Module Comparison'
   | 'Trainer Profile'
   | 'Needs Attention';
-
-type RecordValue = string | number | boolean | null | undefined;
-type DataRow = Record<string, RecordValue>;
 
 type OverviewData = {
   totalLearners: number;
@@ -91,13 +92,59 @@ type TrainerTrend = {
   averageOverall: number;
 };
 
-const navigation: { name: Section; icon: ReactNode }[] = [
-  { name: 'Overview', icon: <House /> },
-  { name: 'Batch Comparison', icon: <ChartColumnIncreasing /> },
-  { name: 'Pending Feedback', icon: <UsersRound /> },
-  { name: 'Module Comparison', icon: <Layers3 /> },
-  { name: 'Trainer Profile', icon: <UserRound /> },
-  { name: 'Needs Attention', icon: <TriangleAlert /> }
+type AttentionRow = {
+  batchCode: string;
+  module: string;
+  trainer: string;
+  responses: number;
+  averageOverall: number;
+  responseRate: number;
+  status: string;
+};
+
+type Followup = {
+  status: string;
+  reason: string;
+  notes: string;
+};
+
+type DataRow = Record<string, unknown>;
+
+const navigation: {
+  name: Section;
+  icon: ReactNode;
+  color: string;
+}[] = [
+  {
+    name: 'Overview',
+    icon: <LayoutDashboard />,
+    color: 'purple'
+  },
+  {
+    name: 'Batch Comparison',
+    icon: <ChartColumnIncreasing />,
+    color: 'teal'
+  },
+  {
+    name: 'Pending Feedback',
+    icon: <ClipboardClock />,
+    color: 'amber'
+  },
+  {
+    name: 'Module Comparison',
+    icon: <Layers3 />,
+    color: 'purple'
+  },
+  {
+    name: 'Trainer Profile',
+    icon: <Presentation />,
+    color: 'teal'
+  },
+  {
+    name: 'Needs Attention',
+    icon: <MessageSquareWarning />,
+    color: 'orange'
+  }
 ];
 
 const sectionActions: Record<Section, string[]> = {
@@ -123,39 +170,28 @@ const sectionActions: Record<Section, string[]> = {
   ]
 };
 
-const controlStyle = {
-  padding: '11px 13px',
-  borderRadius: 9,
-  border: '1px solid rgba(167,139,250,.35)',
-  background: '#171326',
-  color: '#f4f2fb',
-  font: 'inherit',
-  maxWidth: '100%'
-};
+const reasons = [
+  'Difficulty understanding the topic',
+  'Teaching methodology',
+  'Course content',
+  'Pace of sessions',
+  'Technical or scheduling issue',
+  'Other'
+];
 
-const tableStyle = {
-  width: '100%',
-  borderCollapse: 'collapse' as const,
-  textAlign: 'left' as const,
-  fontSize: 13
-};
-
-const cellStyle = {
-  padding: '13px 11px',
-  borderBottom: '1px solid rgba(167,139,250,.18)'
-};
-
-function formatNumber(value: number | undefined, digits = 2) {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? value.toFixed(digits)
-    : '—';
+function format(value: number, digits = 2) {
+  return Number.isFinite(value) ? value.toFixed(digits) : '—';
 }
 
-function percent(value: number) {
-  return `${formatNumber(value, 1)}%`;
+function percentage(value: number) {
+  return `${format(value, 1)}%`;
 }
 
-async function requestDashboard(action: string, signal: AbortSignal) {
+function unique(values: string[]) {
+  return [...new Set(values)].sort();
+}
+
+async function fetchDashboard(action: string, signal: AbortSignal) {
   const response = await fetch('/api/dashboard', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -166,159 +202,234 @@ async function requestDashboard(action: string, signal: AbortSignal) {
   const result = await response.json();
 
   if (!response.ok || result.success !== true || !result.data) {
-    throw new Error(result.error || `Unable to load ${action}.`);
+    throw new Error(result.error || 'Could not load dashboard data.');
   }
 
   return result.data;
 }
 
-function Panel({
+function SectionHeading({
   title,
-  children
+  subtitle,
+  icon,
+  color = 'purple'
 }: {
   title: string;
-  children: ReactNode;
+  subtitle: string;
+  icon: ReactNode;
+  color?: string;
 }) {
   return (
-    <section className="ad-panel">
-      <h2 className="ad-panel-title">{title}</h2>
+    <div className="ad-section-heading">
+      <div className={`ad-section-heading-icon ad-tone-${color}`}>
+        {icon}
+      </div>
+      <div>
+        <h1>{title}</h1>
+        <p>{subtitle}</p>
+      </div>
+    </div>
+  );
+}
+
+function Panel({
+  title,
+  icon,
+  children,
+  extra
+}: {
+  title: string;
+  icon?: ReactNode;
+  children: ReactNode;
+  extra?: ReactNode;
+}) {
+  return (
+    <section className="ad-panel ad-panel-new">
+      <div className="ad-panel-heading-new">
+        <div className="ad-panel-heading-left">
+          {icon && <span className="ad-panel-heading-icon">{icon}</span>}
+          <h2>{title}</h2>
+        </div>
+        {extra}
+      </div>
       {children}
     </section>
   );
 }
 
-function Metric({
+function StatCard({
   label,
-  value
+  value,
+  icon,
+  color = 'purple',
+  description
 }: {
   label: string;
   value: string | number;
+  icon: ReactNode;
+  color?: string;
+  description?: string;
 }) {
   return (
-    <div className="ad-metric">
-      <div className="ad-metric-copy">
+    <div className={`ad-stat-card ad-stat-${color}`}>
+      <div className="ad-stat-top">
         <span>{label}</span>
-        <strong>{value}</strong>
+        <div className={`ad-stat-icon ad-tone-${color}`}>
+          {icon}
+        </div>
       </div>
+      <strong>{value}</strong>
+      {description && <small>{description}</small>}
     </div>
   );
 }
 
-function Metrics({
+function StatGrid({
   items
 }: {
-  items: { label: string; value: string | number }[];
+  items: {
+    label: string;
+    value: string | number;
+    icon: ReactNode;
+    color?: string;
+    description?: string;
+  }[];
 }) {
   return (
-    <div className="ad-metric-grid">
+    <div className="ad-stat-grid">
       {items.map(item => (
-        <Metric key={item.label} {...item} />
+        <StatCard key={item.label} {...item} />
       ))}
     </div>
   );
 }
 
-function RatingTrack({
+function ProgressBar({
+  value,
+  color = 'teal',
+  showValue = true
+}: {
+  value: number;
+  color?: string;
+  showValue?: boolean;
+}) {
+  const safe = Math.max(0, Math.min(100, value));
+
+  return (
+    <div className="ad-progress-wrap">
+      <div className="ad-progress-track">
+        <div
+          className={`ad-progress-fill ad-progress-${color}`}
+          style={{ width: `${safe}%` }}
+        />
+      </div>
+      {showValue && <span>{percentage(value)}</span>}
+    </div>
+  );
+}
+
+function RatingBar({
   label,
-  value
+  value,
+  color = 'purple'
 }: {
   label: string;
   value: number;
+  color?: string;
 }) {
   return (
-    <div className="ad-rating-row">
+    <div className="ad-rating-line-new">
       <span>{label}</span>
-      <div className="ad-rating-track">
-        <div
-          className="ad-rating-fill"
-          style={{
-            width: `${Math.max(0, Math.min(100, value / 5 * 100))}%`
-          }}
-        />
-      </div>
-      <strong>{formatNumber(value)}</strong>
+      <ProgressBar value={value / 5 * 100} color={color} showValue={false} />
+      <strong>{format(value)}</strong>
     </div>
   );
 }
 
-function Progress({
-  value
+function Donut({
+  received,
+  pending,
+  label = 'Completed'
 }: {
-  value: number;
+  received: number;
+  pending: number;
+  label?: string;
 }) {
-  return (
-    <div style={{ minWidth: 110 }}>
-      <div className="ad-rating-track">
-        <div
-          className="ad-rating-fill teal"
-          style={{
-            width: `${Math.max(0, Math.min(100, value))}%`
-          }}
-        />
-      </div>
-      <small>{percent(value)}</small>
-    </div>
-  );
-}
-
-function DataTable({
-  columns,
-  rows
-}: {
-  columns: { label: string; key: string; render?: (row: DataRow) => ReactNode }[];
-  rows: DataRow[];
-}) {
-  if (!rows.length) {
-    return <p style={{ color: '#a9a5bd' }}>No matching records found.</p>;
-  }
+  const total = received + pending;
+  const completion = total ? received / total : 0;
+  const radius = 65;
+  const circumference = 2 * Math.PI * radius;
 
   return (
-    <div style={{ overflowX: 'auto' }}>
-      <table style={tableStyle}>
-        <thead>
-          <tr>
-            {columns.map(column => (
-              <th key={column.key} style={cellStyle}>
-                {column.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, index) => (
-            <tr key={index}>
-              {columns.map(column => (
-                <td key={column.key} style={cellStyle}>
-                  {column.render
-                    ? column.render(row)
-                    : String(row[column.key] ?? '—')}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="ad-donut-layout">
+      <div className="ad-donut">
+        <svg viewBox="0 0 180 180" aria-label="Feedback completion chart">
+          <circle
+            cx="90"
+            cy="90"
+            r={radius}
+            fill="none"
+            stroke="#30273f"
+            strokeWidth="21"
+          />
+          <circle
+            cx="90"
+            cy="90"
+            r={radius}
+            fill="none"
+            stroke="#a855f7"
+            strokeWidth="21"
+            strokeDasharray={`${completion * circumference} ${circumference}`}
+            transform="rotate(-90 90 90)"
+          />
+          <circle
+            cx="90"
+            cy="90"
+            r={radius}
+            fill="none"
+            stroke="#14d1c4"
+            strokeWidth="21"
+            strokeDasharray={`${(1 - completion) * circumference} ${circumference}`}
+            strokeDashoffset={-completion * circumference}
+            transform="rotate(-90 90 90)"
+          />
+        </svg>
+        <div className="ad-donut-center">
+          <strong>{percentage(completion * 100)}</strong>
+          <span>{label}</span>
+        </div>
+      </div>
+      <div className="ad-donut-legend">
+        <div>
+          <i className="ad-dot-purple" />
+          <span>Received</span>
+          <strong>{received}</strong>
+        </div>
+        <div>
+          <i className="ad-dot-teal" />
+          <span>Pending</span>
+          <strong>{pending}</strong>
+        </div>
+      </div>
     </div>
   );
 }
 
-function RatingTrend({
-  points,
-  labelKey
+function TrendChart({
+  points
 }: {
   points: { label: string; value: number; count: number }[];
-  labelKey?: string;
 }) {
   if (!points.length) {
-    return <p>No dated feedback is available yet.</p>;
+    return <div className="ad-empty">No dated feedback available yet.</div>;
   }
 
   const width = 740;
-  const height = 230;
-  const left = 45;
+  const height = 225;
+  const left = 40;
   const right = 20;
   const top = 18;
-  const bottom = 45;
+  const bottom = 42;
 
   const x = (index: number) =>
     left + index * (width - left - right) / Math.max(1, points.length - 1);
@@ -326,18 +437,13 @@ function RatingTrend({
   const y = (value: number) =>
     top + (5 - value) * (height - top - bottom) / 5;
 
-  const coordinates = points
-    .map((point, index) => `${x(index)},${y(point.value)}`)
+  const path = points
+    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${x(index)} ${y(point.value)}`)
     .join(' ');
 
   return (
-    <div style={{ overflowX: 'auto' }}>
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        role="img"
-        aria-label={labelKey || 'Average overall rating trend'}
-        style={{ width: '100%', minWidth: 380 }}
-      >
+    <div className="ad-trend-chart">
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Rating trend">
         {[1, 2, 3, 4, 5].map(value => (
           <g key={value}>
             <line
@@ -345,12 +451,13 @@ function RatingTrend({
               x2={width - right}
               y1={y(value)}
               y2={y(value)}
-              stroke="rgba(167,139,250,.2)"
+              stroke="rgba(167,139,250,.18)"
+              strokeDasharray="4 5"
             />
             <text
               x={left - 12}
               y={y(value) + 4}
-              fill="#a9a5bd"
+              fill="#aaa4ba"
               fontSize="12"
               textAnchor="end"
             >
@@ -358,11 +465,12 @@ function RatingTrend({
             </text>
           </g>
         ))}
-        <polyline
-          points={coordinates}
+        <path
+          d={path}
           fill="none"
           stroke="#14d1c4"
           strokeWidth="3"
+          strokeLinecap="round"
           strokeLinejoin="round"
         />
         {points.map((point, index) => (
@@ -372,17 +480,19 @@ function RatingTrend({
               cy={y(point.value)}
               r="5"
               fill="#a855f7"
+              stroke="#100d1c"
+              strokeWidth="2"
             >
               <title>
-                {`${point.label}: ${formatNumber(point.value)} / 5 (${point.count} responses)`}
+                {`${point.label}: ${format(point.value)} / 5 (${point.count} responses)`}
               </title>
             </circle>
             {(points.length <= 8 ||
               index % Math.ceil(points.length / 8) === 0) && (
               <text
                 x={x(index)}
-                y={height - 13}
-                fill="#a9a5bd"
+                y={height - 12}
+                fill="#aaa4ba"
                 fontSize="11"
                 textAnchor="middle"
               >
@@ -396,6 +506,77 @@ function RatingTrend({
   );
 }
 
+function Table({
+  columns,
+  rows
+}: {
+  columns: {
+    label: string;
+    key: string;
+    render?: (row: DataRow) => ReactNode;
+  }[];
+  rows: DataRow[];
+}) {
+  if (!rows.length) {
+    return <div className="ad-empty">No matching records found.</div>;
+  }
+
+  return (
+    <div className="ad-table-scroll">
+      <table className="ad-data-table">
+        <thead>
+          <tr>
+            {columns.map(column => (
+              <th key={column.key}>{column.label}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={index}>
+              {columns.map(column => (
+                <td key={column.key}>
+                  {column.render
+                    ? column.render(row)
+                    : String(row[column.key] ?? '—')}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Select({
+  value,
+  onChange,
+  options,
+  allLabel,
+  ariaLabel
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  options: string[];
+  allLabel?: string;
+  ariaLabel: string;
+}) {
+  return (
+    <select
+      className="ad-select-new"
+      aria-label={ariaLabel}
+      value={value}
+      onChange={event => onChange(event.target.value)}
+    >
+      {allLabel && <option value="All">{allLabel}</option>}
+      {options.map(option => (
+        <option key={option} value={option}>{option}</option>
+      ))}
+    </select>
+  );
+}
+
 function Overview({
   stats,
   details
@@ -405,54 +586,95 @@ function Overview({
 }) {
   return (
     <>
-      <div className="ad-page-heading">
-        <h1>Dashboard Overview</h1>
-        <p>Live course feedback performance and response statistics.</p>
-      </div>
+      <SectionHeading
+        title="Dashboard Overview"
+        subtitle="Course feedback at a glance"
+        icon={<LayoutDashboard />}
+      />
 
-      <Metrics items={[
-        { label: 'Total Responses', value: stats.receivedFeedback },
-        { label: 'Registered Learners', value: stats.totalLearners },
-        { label: 'Pending Responses', value: stats.pendingFeedback },
-        { label: 'Completion Rate', value: percent(stats.completionRate) },
-        { label: 'Average Overall', value: formatNumber(stats.averageOverall) },
-        { label: 'Batches', value: stats.totalBatches },
-        { label: 'Batch-Module Assignments', value: stats.totalModules },
-        { label: 'Rejected Rows', value: details.rejectedRows }
+      <StatGrid items={[
+        {
+          label: 'Total Responses',
+          value: stats.receivedFeedback,
+          icon: <MessageSquare />,
+          color: 'purple'
+        },
+        {
+          label: 'Registered Learners',
+          value: stats.totalLearners,
+          icon: <Users />,
+          color: 'teal'
+        },
+        {
+          label: 'Pending Responses',
+          value: stats.pendingFeedback,
+          icon: <Clock3 />,
+          color: 'amber'
+        },
+        {
+          label: 'Average Rating',
+          value: format(stats.averageOverall),
+          icon: <Star />,
+          color: 'purple',
+          description: 'Out of 5'
+        }
       ]} />
 
-      <div className="ad-dashboard-grid">
-        <Panel title="Average Ratings">
-          <div className="ad-rating-bars" style={{
-            paddingLeft: 0,
-            borderLeft: 'none'
-          }}>
-            <RatingTrack label="Overall" value={stats.averageOverall} />
-            <RatingTrack label="Teaching" value={stats.averageTeaching} />
-            <RatingTrack label="Content" value={stats.averageContent} />
-            <RatingTrack label="Pace" value={stats.averagePace} />
-          </div>
+      <div className="ad-content-grid">
+        <Panel title="Feedback Completion" icon={<PieChart />}>
+          <Donut
+            received={stats.receivedFeedback}
+            pending={stats.pendingFeedback}
+          />
         </Panel>
 
-        <Panel title="Feedback Status">
-          <Metrics items={[
-            { label: 'Expected', value: stats.expectedFeedback },
-            { label: 'Received', value: stats.receivedFeedback },
-            { label: 'Pending', value: stats.pendingFeedback },
-            { label: 'Low-rated Responses', value: stats.needsAttention }
-          ]} />
-          <Progress value={stats.completionRate} />
+        <Panel title="Average Ratings" icon={<Star />}>
+          <div className="ad-rating-list">
+            <RatingBar label="Teaching" value={stats.averageTeaching} />
+            <RatingBar label="Content" value={stats.averageContent} color="teal" />
+            <RatingBar label="Pace" value={stats.averagePace} />
+            <RatingBar label="Overall" value={stats.averageOverall} color="teal" />
+          </div>
         </Panel>
       </div>
 
-      <div style={{ marginTop: 18 }}>
-        <Panel title="Week-by-Week Overall Rating">
-          <RatingTrend points={details.weeklyTrend.map(item => ({
+      <div className="ad-section-gap">
+        <Panel title="Weekly Rating Trend" icon={<TrendingUp />}>
+          <TrendChart points={details.weeklyTrend.map(item => ({
             label: item.week,
             value: item.averageOverall,
             count: item.responses
           }))} />
         </Panel>
+      </div>
+
+      <div className="ad-section-gap">
+        <StatGrid items={[
+          {
+            label: 'Total Batches',
+            value: stats.totalBatches,
+            icon: <Layers3 />,
+            color: 'purple'
+          },
+          {
+            label: 'Batch-Module Assignments',
+            value: stats.totalModules,
+            icon: <BookOpen />,
+            color: 'teal'
+          },
+          {
+            label: 'Low-Rated Responses',
+            value: stats.needsAttention,
+            icon: <AlertTriangle />,
+            color: 'orange'
+          },
+          {
+            label: 'Rejected Rows',
+            value: details.rejectedRows,
+            icon: <ClipboardList />,
+            color: 'amber'
+          }
+        ]} />
       </div>
     </>
   );
@@ -465,123 +687,109 @@ function BatchComparison({
   batches: BatchRow[];
   modules: ModuleRow[];
 }) {
-  const [batchFilter, setBatchFilter] = useState('All');
-  const [moduleFilter, setModuleFilter] = useState('All');
+  const [batch, setBatch] = useState('All');
+  const [module, setModule] = useState('All');
 
-  const filtered = modules.filter(row =>
-    (batchFilter === 'All' || row.batchCode === batchFilter) &&
-    (moduleFilter === 'All' || row.module === moduleFilter)
+  const filtered = modules.filter(item =>
+    (batch === 'All' || item.batchCode === batch) &&
+    (module === 'All' || item.module === module)
   );
 
   return (
     <>
-      <div className="ad-page-heading">
-        <h1>Batch Comparison</h1>
-        <p>Compare ratings and response rates across batches and modules.</p>
-      </div>
+      <SectionHeading
+        title="Batch Comparison"
+        subtitle="Compare feedback performance across batches and modules"
+        icon={<ChartColumnIncreasing />}
+        color="teal"
+      />
 
-      <Metrics items={[
-        { label: 'Total Batches', value: batches.length },
+      <StatGrid items={[
+        {
+          label: 'Total Batches',
+          value: batches.length,
+          icon: <Layers3 />
+        },
         {
           label: 'Total Responses',
-          value: batches.reduce((sum, b) => sum + b.receivedFeedback, 0)
+          value: batches.reduce((sum, item) => sum + item.receivedFeedback, 0),
+          icon: <MessageSquare />,
+          color: 'teal'
+        },
+        {
+          label: 'Pending Feedback',
+          value: batches.reduce((sum, item) => sum + item.pendingFeedback, 0),
+          icon: <Clock3 />,
+          color: 'amber'
         },
         {
           label: 'Low Response Modules',
-          value: modules.filter(m => m.lowResponse).length
-        },
-        {
-          label: 'Total Pending',
-          value: batches.reduce((sum, b) => sum + b.pendingFeedback, 0)
+          value: modules.filter(item => item.lowResponse).length,
+          icon: <AlertTriangle />,
+          color: 'orange'
         }
       ]} />
 
-      <Panel title="Batch Summary">
-        <DataTable
-          columns={[
-            { key: 'batchCode', label: 'Batch' },
-            { key: 'totalLearners', label: 'Learners' },
-            { key: 'receivedFeedback', label: 'Responses' },
-            { key: 'pendingFeedback', label: 'Pending' },
-            {
-              key: 'completionRate',
-              label: 'Response Rate',
-              render: row => <Progress value={Number(row.completionRate)} />
-            },
-            {
-              key: 'averageOverall',
-              label: 'Overall Rating',
-              render: row => formatNumber(Number(row.averageOverall))
-            },
-            {
-              key: 'flag',
-              label: 'Status',
-              render: row => Number(row.completionRate) < 50
-                ? <strong style={{ color: '#fca5a5' }}>Low Response</strong>
-                : 'On Track'
-            }
-          ]}
-          rows={batches as unknown as DataRow[]}
-        />
+      <Panel title="Batch Completion" icon={<BarChart3 />}>
+        <div className="ad-comparison-list">
+          {batches.map(item => (
+            <div className="ad-comparison-item" key={item.batchCode}>
+              <div className="ad-comparison-top">
+                <strong>{item.batchCode}</strong>
+                <span>{item.receivedFeedback} / {item.expectedFeedback} responses</span>
+              </div>
+              <ProgressBar
+                value={item.completionRate}
+                color={item.completionRate < 50 ? 'orange' : 'teal'}
+              />
+            </div>
+          ))}
+        </div>
       </Panel>
 
-      <div style={{ marginTop: 18 }}>
-        <Panel title="Batch and Module Breakdown">
-          <div style={{
-            display: 'flex',
-            gap: 12,
-            flexWrap: 'wrap',
-            marginBottom: 18
-          }}>
-            <select
-              aria-label="Filter batch"
-              style={controlStyle}
-              value={batchFilter}
-              onChange={event => setBatchFilter(event.target.value)}
-            >
-              <option value="All">All Batches</option>
-              {batches.map(batch => (
-                <option key={batch.batchCode} value={batch.batchCode}>
-                  {batch.batchCode}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Filter module"
-              style={controlStyle}
-              value={moduleFilter}
-              onChange={event => setModuleFilter(event.target.value)}
-            >
-              <option value="All">All Modules</option>
-              {[...new Set(modules.map(m => m.module))].sort().map(module => (
-                <option key={module}>{module}</option>
-              ))}
-            </select>
+      <div className="ad-section-gap">
+        <Panel title="Batch and Module Details" icon={<Filter />}>
+          <div className="ad-filter-row">
+            <Select
+              value={batch}
+              onChange={setBatch}
+              options={batches.map(item => item.batchCode)}
+              allLabel="All Batches"
+              ariaLabel="Select batch"
+            />
+            <Select
+              value={module}
+              onChange={setModule}
+              options={unique(modules.map(item => item.module))}
+              allLabel="All Modules"
+              ariaLabel="Select module"
+            />
           </div>
 
-          <DataTable
+          <Table
             columns={[
               { key: 'batchCode', label: 'Batch' },
               { key: 'module', label: 'Module' },
               { key: 'trainer', label: 'Trainer' },
-              { key: 'registeredLearners', label: 'Learners' },
               { key: 'responses', label: 'Responses' },
               {
                 key: 'responseRate',
                 label: 'Response Rate',
-                render: row => <Progress value={Number(row.responseRate)} />
+                render: row => (
+                  <ProgressBar value={Number(row.responseRate)} />
+                )
               },
               {
                 key: 'averageOverall',
                 label: 'Rating',
-                render: row => formatNumber(Number(row.averageOverall))
+                render: row => format(Number(row.averageOverall))
               },
               {
                 key: 'lowResponse',
                 label: 'Status',
-                render: row => row.lowResponse
-                  ? <strong style={{ color: '#fca5a5' }}>Low Response</strong>
-                  : 'On Track'
+                render: row => Boolean(row.lowResponse)
+                  ? <span className="ad-status-pill ad-pill-warning">Low Response</span>
+                  : <span className="ad-status-pill ad-pill-success">On Track</span>
               }
             ]}
             rows={filtered as unknown as DataRow[]}
@@ -592,153 +800,188 @@ function BatchComparison({
   );
 }
 
-function PendingFeedback({
-  rows
-}: {
-  rows: ModuleRow[];
-}) {
+function PendingFeedback({ rows }: { rows: ModuleRow[] }) {
   const [batch, setBatch] = useState('All');
   const [module, setModule] = useState('All');
 
-  const filtered = rows.filter(row =>
-    (batch === 'All' || row.batchCode === batch) &&
-    (module === 'All' || row.module === module)
+  const filtered = rows.filter(item =>
+    (batch === 'All' || item.batchCode === batch) &&
+    (module === 'All' || item.module === module)
   );
 
   return (
     <>
-      <div className="ad-page-heading">
-        <h1>Pending Feedback</h1>
-        <p>Identify batch-module combinations requiring follow-up.</p>
-      </div>
+      <SectionHeading
+        title="Pending Feedback"
+        subtitle="Track outstanding feedback and prioritize coordinator follow-ups"
+        icon={<ClipboardClock />}
+        color="amber"
+      />
 
-      <Metrics items={[
+      <StatGrid items={[
         {
           label: 'Outstanding Responses',
-          value: filtered.reduce((sum, row) => sum + row.pending, 0)
+          value: filtered.reduce((sum, item) => sum + item.pending, 0),
+          icon: <Clock3 />,
+          color: 'amber'
         },
         {
           label: 'Batch-Module Combinations',
-          value: filtered.length
+          value: filtered.length,
+          icon: <Layers3 />,
+          color: 'purple'
+        },
+        {
+          label: 'Low Response Combinations',
+          value: filtered.filter(item => item.responseRate < 50).length,
+          icon: <AlertTriangle />,
+          color: 'orange'
         }
       ]} />
 
-      <Panel title="Pending Feedback by Batch and Module">
-        <div style={{
-          display: 'flex',
-          gap: 12,
-          flexWrap: 'wrap',
-          marginBottom: 18
-        }}>
-          <select
-            aria-label="Select batch"
-            style={controlStyle}
+      <Panel title="Pending Feedback Details" icon={<Search />}>
+        <div className="ad-filter-row">
+          <Select
             value={batch}
-            onChange={event => setBatch(event.target.value)}
-          >
-            <option value="All">All Batches</option>
-            {[...new Set(rows.map(r => r.batchCode))].sort().map(value => (
-              <option key={value}>{value}</option>
-            ))}
-          </select>
-          <select
-            aria-label="Select module"
-            style={controlStyle}
+            onChange={setBatch}
+            options={unique(rows.map(item => item.batchCode))}
+            allLabel="All Batches"
+            ariaLabel="Filter batch"
+          />
+          <Select
             value={module}
-            onChange={event => setModule(event.target.value)}
-          >
-            <option value="All">All Modules</option>
-            {[...new Set(rows.map(r => r.module))].sort().map(value => (
-              <option key={value}>{value}</option>
-            ))}
-          </select>
+            onChange={setModule}
+            options={unique(rows.map(item => item.module))}
+            allLabel="All Modules"
+            ariaLabel="Filter module"
+          />
         </div>
 
-        <DataTable
+        <Table
           columns={[
             { key: 'batchCode', label: 'Batch' },
             { key: 'module', label: 'Module' },
             { key: 'trainer', label: 'Trainer' },
             { key: 'registeredLearners', label: 'Registered' },
             { key: 'responses', label: 'Submitted' },
-            { key: 'pending', label: 'Pending' },
+            {
+              key: 'pending',
+              label: 'Pending',
+              render: row => (
+                <strong className="ad-warning-number">
+                  {String(row.pending)}
+                </strong>
+              )
+            },
             {
               key: 'responseRate',
               label: 'Response Rate',
-              render: row => <Progress value={Number(row.responseRate)} />
+              render: row => <ProgressBar value={Number(row.responseRate)} />
             }
           ]}
           rows={filtered as unknown as DataRow[]}
         />
       </Panel>
-      <p style={{ color: '#a9a5bd', marginTop: 16, fontSize: 13 }}>
-        Individual learner contact details will be available after secure admin
-        access is implemented.
+
+      <p className="ad-help-text">
+        Individual learner contact details require secure administrator access.
       </p>
     </>
   );
 }
 
-function ModuleComparison({
-  rows
-}: {
-  rows: ModuleRow[];
-}) {
-  const modules = [...new Set(rows.map(row => row.module))].sort();
+function ModuleComparison({ rows }: { rows: ModuleRow[] }) {
+  const modules = unique(rows.map(item => item.module));
   const [selected, setSelected] = useState(modules[0] || '');
-  const filtered = rows.filter(row => row.module === selected);
+  const filtered = rows.filter(item => item.module === selected);
 
   return (
     <>
-      <div className="ad-page-heading">
-        <h1>Module Comparison</h1>
-        <p>Compare the same module across different batches and trainers.</p>
+      <SectionHeading
+        title="Module Comparison"
+        subtitle="Compare how the same module performs across batches"
+        icon={<Layers3 />}
+      />
+
+      <div className="ad-compact-selector">
+        <div className="ad-selector-icon ad-tone-purple">
+          <BookOpen />
+        </div>
+        <div>
+          <span>Selected Module</span>
+          <Select
+            value={selected}
+            onChange={setSelected}
+            options={modules}
+            ariaLabel="Select module"
+          />
+        </div>
       </div>
 
-      <Panel title="Select Module">
-        <select
-          aria-label="Choose module"
-          style={controlStyle}
-          value={selected}
-          onChange={event => setSelected(event.target.value)}
-        >
-          {modules.map(module => (
-            <option key={module}>{module}</option>
+      <StatGrid items={[
+        {
+          label: 'Batches Studying Module',
+          value: filtered.length,
+          icon: <Layers3 />
+        },
+        {
+          label: 'Total Responses',
+          value: filtered.reduce((sum, item) => sum + item.responses, 0),
+          icon: <MessageSquare />,
+          color: 'teal'
+        },
+        {
+          label: 'Trainers',
+          value: new Set(filtered.map(item => item.trainer)).size,
+          icon: <Presentation />,
+          color: 'amber'
+        }
+      ]} />
+
+      <Panel title="Overall Rating by Batch" icon={<BarChart3 />}>
+        <div className="ad-comparison-list">
+          {filtered.map(item => (
+            <div className="ad-comparison-item" key={`${item.batchCode}-${item.module}`}>
+              <div className="ad-comparison-top">
+                <strong>{item.batchCode}</strong>
+                <span>{item.trainer} · {format(item.averageOverall)} / 5</span>
+              </div>
+              <ProgressBar
+                value={item.averageOverall / 5 * 100}
+                color="purple"
+                showValue={false}
+              />
+            </div>
           ))}
-        </select>
+        </div>
       </Panel>
 
-      <div style={{ marginTop: 18 }}>
-        <Panel title={`${selected || 'Module'} — Batch Comparison`}>
-          <DataTable
+      <div className="ad-section-gap">
+        <Panel title="Detailed Ratings" icon={<Star />}>
+          <Table
             columns={[
               { key: 'batchCode', label: 'Batch' },
               { key: 'trainer', label: 'Trainer' },
               { key: 'responses', label: 'Responses' },
               {
-                key: 'responseRate',
-                label: 'Response Rate',
-                render: row => <Progress value={Number(row.responseRate)} />
-              },
-              {
                 key: 'averageOverall',
                 label: 'Overall',
-                render: row => formatNumber(Number(row.averageOverall))
+                render: row => format(Number(row.averageOverall))
               },
               {
                 key: 'averageTeaching',
                 label: 'Teaching',
-                render: row => formatNumber(Number(row.averageTeaching))
+                render: row => format(Number(row.averageTeaching))
               },
               {
                 key: 'averageContent',
                 label: 'Content',
-                render: row => formatNumber(Number(row.averageContent))
+                render: row => format(Number(row.averageContent))
               },
               {
                 key: 'averagePace',
                 label: 'Pace',
-                render: row => formatNumber(Number(row.averagePace))
+                render: row => format(Number(row.averagePace))
               }
             ]}
             rows={filtered as unknown as DataRow[]}
@@ -758,53 +1001,86 @@ function TrainerProfile({
 }) {
   const [selected, setSelected] = useState(trainers[0]?.trainer || '');
   const trainer = trainers.find(item => item.trainer === selected);
+
   const filteredTrends = trends
     .filter(item => item.trainer === selected)
     .sort((a, b) => a.month.localeCompare(b.month));
 
   return (
     <>
-      <div className="ad-page-heading">
-        <h1>Trainer Profile</h1>
-        <p>Review trainer performance across modules, batches and time.</p>
-      </div>
+      <SectionHeading
+        title="Trainer Profile"
+        subtitle="Trainer ratings, feedback trends and batch-wise performance"
+        icon={<Presentation />}
+        color="teal"
+      />
 
-      <Panel title="Select Trainer">
-        <select
-          aria-label="Choose trainer"
-          style={controlStyle}
-          value={selected}
-          onChange={event => setSelected(event.target.value)}
-        >
-          {trainers.map(item => (
-            <option key={item.trainer}>{item.trainer}</option>
-          ))}
-        </select>
-      </Panel>
+      <div className="ad-compact-selector">
+        <div className="ad-selector-icon ad-tone-teal">
+          <UserRound />
+        </div>
+        <div>
+          <span>Select Trainer</span>
+          <Select
+            value={selected}
+            onChange={setSelected}
+            options={trainers.map(item => item.trainer)}
+            ariaLabel="Select trainer"
+          />
+        </div>
+      </div>
 
       {trainer && (
         <>
-          <div style={{ marginTop: 18 }}>
-            <Metrics items={[
-              { label: 'Responses', value: trainer.responses },
-              { label: 'Overall', value: formatNumber(trainer.averageOverall) },
-              { label: 'Teaching', value: formatNumber(trainer.averageTeaching) },
-              { label: 'Content', value: formatNumber(trainer.averageContent) },
-              { label: 'Pace', value: formatNumber(trainer.averagePace) }
-            ]} />
+          <div className="ad-trainer-hero">
+            <div className="ad-trainer-identity">
+              <div className="ad-trainer-avatar">
+                <GraduationCap />
+              </div>
+              <div>
+                <h2>{trainer.trainer}</h2>
+                <p>{trainer.responses} learner responses</p>
+              </div>
+            </div>
+            <div className="ad-trainer-score">
+              <Star />
+              <strong>{format(trainer.averageOverall)}</strong>
+              <span>Overall / 5</span>
+            </div>
           </div>
 
-          <Panel title="Trainer Rating Trend by Month">
-            <RatingTrend points={filteredTrends.map(item => ({
+          <StatGrid items={[
+            {
+              label: 'Teaching',
+              value: format(trainer.averageTeaching),
+              icon: <Presentation />,
+              color: 'purple'
+            },
+            {
+              label: 'Content',
+              value: format(trainer.averageContent),
+              icon: <BookOpen />,
+              color: 'teal'
+            },
+            {
+              label: 'Pace',
+              value: format(trainer.averagePace),
+              icon: <Gauge />,
+              color: 'amber'
+            }
+          ]} />
+
+          <Panel title="Trainer Rating Trend" icon={<TrendingUp />}>
+            <TrendChart points={filteredTrends.map(item => ({
               label: item.month,
               value: item.averageOverall,
               count: item.responses
             }))} />
           </Panel>
 
-          <div style={{ marginTop: 18 }}>
-            <Panel title="Performance by Batch and Module">
-              <DataTable
+          <div className="ad-section-gap">
+            <Panel title="Performance by Batch and Module" icon={<Layers3 />}>
+              <Table
                 columns={[
                   { key: 'batchCode', label: 'Batch' },
                   { key: 'module', label: 'Module' },
@@ -812,7 +1088,12 @@ function TrainerProfile({
                   {
                     key: 'averageOverall',
                     label: 'Average Overall',
-                    render: row => formatNumber(Number(row.averageOverall))
+                    render: row => (
+                      <div className="ad-table-rating">
+                        <Star size={15} />
+                        {format(Number(row.averageOverall))}
+                      </div>
+                    )
                   }
                 ]}
                 rows={trainer.breakdown as unknown as DataRow[]}
@@ -826,35 +1107,90 @@ function TrainerProfile({
 }
 
 function NeedsAttention({
-  rows
+  rows,
+  followups,
+  onFollowupChange
 }: {
-  rows: {
-    batchCode: string;
-    module: string;
-    trainer: string;
-    responses: number;
-    averageOverall: number;
-    responseRate: number;
-    status: string;
-  }[];
+  rows: AttentionRow[];
+  followups: Record<string, Followup>;
+  onFollowupChange: (key: string, followup: Followup) => void;
 }) {
+  const [selectedKey, setSelectedKey] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  const keyFor = (row: AttentionRow) =>
+    `${row.batchCode}|${row.module}`;
+
+  const selected = rows.find(row => keyFor(row) === selectedKey) || rows[0];
+  const key = selected ? keyFor(selected) : '';
+
+  const followup = followups[key] || {
+    status: 'Pending',
+    reason: '',
+    notes: ''
+  };
+
+  function update(field: keyof Followup, value: string) {
+    if (!selected) return;
+    onFollowupChange(key, { ...followup, [field]: value });
+    setCopied(false);
+  }
+
+  async function copyNotes() {
+    if (!selected || !followup.reason || !followup.notes.trim()) return;
+
+    const text = [
+      `Batch: ${selected.batchCode}`,
+      `Module: ${selected.module}`,
+      `Trainer: ${selected.trainer}`,
+      `Average Rating: ${format(selected.averageOverall)} / 5`,
+      `Follow-up Status: ${followup.status}`,
+      `Reason: ${followup.reason}`,
+      `Admin Notes: ${followup.notes}`
+    ].join('\n');
+
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+
   return (
     <>
-      <div className="ad-page-heading">
-        <h1>Needs Attention</h1>
-        <p>Batch-module combinations with average overall ratings below 3.</p>
-      </div>
+      <SectionHeading
+        title="Needs Attention"
+        subtitle="Review low-rated modules and document learner follow-ups"
+        icon={<MessageSquareWarning />}
+        color="orange"
+      />
 
-      <Metrics items={[
-        { label: 'Combinations Requiring Review', value: rows.length },
+      <StatGrid items={[
+        {
+          label: 'Combinations Requiring Review',
+          value: rows.length,
+          icon: <AlertTriangle />,
+          color: 'orange'
+        },
         {
           label: 'Affected Batches',
-          value: new Set(rows.map(row => row.batchCode)).size
+          value: new Set(rows.map(item => item.batchCode)).size,
+          icon: <Layers3 />,
+          color: 'purple'
+        },
+        {
+          label: 'Follow-up Notes Drafted',
+          value: rows.filter(row =>
+            Boolean(followups[keyFor(row)]?.notes.trim())
+          ).length,
+          icon: <ClipboardList />,
+          color: 'teal'
         }
       ]} />
 
-      <Panel title="Low-Rated Batch and Module Combinations">
-        <DataTable
+      <Panel title="Low-Rated Batch and Module Combinations" icon={<AlertTriangle />}>
+        <Table
           columns={[
             { key: 'batchCode', label: 'Batch' },
             { key: 'module', label: 'Module' },
@@ -864,25 +1200,141 @@ function NeedsAttention({
               key: 'averageOverall',
               label: 'Average Rating',
               render: row => (
-                <strong style={{ color: '#fca5a5' }}>
-                  {formatNumber(Number(row.averageOverall))}
-                </strong>
+                <span className="ad-low-rating">
+                  <Star size={14} />
+                  {format(Number(row.averageOverall))}
+                </span>
               )
             },
             {
-              key: 'responseRate',
-              label: 'Response Rate',
-              render: row => <Progress value={Number(row.responseRate)} />
+              key: 'status',
+              label: 'Follow-up',
+              render: row => {
+                const item = row as unknown as AttentionRow;
+                const saved = followups[keyFor(item)];
+                return (
+                  <span className={`ad-status-pill ${
+                    saved?.status === 'Resolved'
+                      ? 'ad-pill-success'
+                      : 'ad-pill-warning'
+                  }`}>
+                    {saved?.status || 'Pending'}
+                  </span>
+                );
+              }
             },
-            { key: 'status', label: 'Status' }
+            {
+              key: 'action',
+              label: 'Action',
+              render: row => {
+                const item = row as unknown as AttentionRow;
+                return (
+                  <button
+                    className="ad-action-button"
+                    type="button"
+                    onClick={() => {
+                      setSelectedKey(keyFor(item));
+                      document.getElementById('ad-followup-form')?.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'start'
+                      });
+                    }}
+                  >
+                    Review
+                  </button>
+                );
+              }
+            }
           ]}
           rows={rows as unknown as DataRow[]}
         />
       </Panel>
 
-      <p style={{ color: '#a9a5bd', marginTop: 16, fontSize: 13 }}>
-        Action Taken and follow-up notes will be enabled when secure
-        administrator access and write permissions are configured.
+      <div className="ad-section-gap" id="ad-followup-form">
+        <Panel title="Learner Follow-up Notes" icon={<MessageSquare />}>
+          {selected ? (
+            <>
+              <div className="ad-followup-context">
+                <div>
+                  <span>Batch</span>
+                  <strong>{selected.batchCode}</strong>
+                </div>
+                <div>
+                  <span>Module</span>
+                  <strong>{selected.module}</strong>
+                </div>
+                <div>
+                  <span>Trainer</span>
+                  <strong>{selected.trainer}</strong>
+                </div>
+                <div>
+                  <span>Average Rating</span>
+                  <strong className="ad-warning-number">
+                    {format(selected.averageOverall)} / 5
+                  </strong>
+                </div>
+              </div>
+
+              <div className="ad-form-grid">
+                <label>
+                  <span>Follow-up Status</span>
+                  <Select
+                    value={followup.status}
+                    onChange={value => update('status', value)}
+                    options={['Pending', 'Learner Contacted', 'Resolved']}
+                    ariaLabel="Follow-up status"
+                  />
+                </label>
+
+                <label>
+                  <span>Reason for Low Rating</span>
+                  <Select
+                    value={followup.reason}
+                    onChange={value => update('reason', value)}
+                    options={['', ...reasons]}
+                    ariaLabel="Reason for low rating"
+                  />
+                </label>
+              </div>
+
+              <label className="ad-notes-label">
+                <span>Admin Follow-up Notes</span>
+                <textarea
+                  className="ad-notes-input"
+                  value={followup.notes}
+                  onChange={event => update('notes', event.target.value)}
+                  placeholder="Example: Spoke to the learner. They felt the sessions were too fast. Discussed arranging a revision session."
+                  rows={4}
+                  maxLength={1000}
+                />
+              </label>
+
+              <div className="ad-form-actions">
+                <button
+                  type="button"
+                  className="ad-primary-button"
+                  onClick={() => void copyNotes()}
+                  disabled={!followup.reason || !followup.notes.trim()}
+                >
+                  <ClipboardList size={17} />
+                  {copied ? 'Copied' : 'Copy Follow-up Notes'}
+                </button>
+                <span>
+                  Draft only — not yet saved to Google Sheets.
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="ad-empty">
+              No batch-module combinations currently have an average rating below 3.
+            </div>
+          )}
+        </Panel>
+      </div>
+
+      <p className="ad-help-text">
+        This sample records follow-ups at batch-module level. Individual learner
+        identification and permanent note saving will require secured admin access.
       </p>
     </>
   );
@@ -894,6 +1346,7 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
+  const [followups, setFollowups] = useState<Record<string, Followup>>({});
 
   useEffect(() => {
     const controller = new AbortController();
@@ -905,7 +1358,7 @@ export default function AdminDashboard() {
       try {
         const actions = sectionActions[section];
         const results = await Promise.all(
-          actions.map(action => requestDashboard(action, controller.signal))
+          actions.map(action => fetchDashboard(action, controller.signal))
         );
 
         if (!controller.signal.aborted) {
@@ -920,7 +1373,9 @@ export default function AdminDashboard() {
           setError(err instanceof Error ? err.message : 'Dashboard error.');
         }
       } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }
 
@@ -947,15 +1402,7 @@ export default function AdminDashboard() {
     { trainers: TrainerRow[]; trends: TrainerTrend[] } | undefined;
 
   const attention = data.getDashboardNeedsAttention as
-    { total: number; rows: {
-      batchCode: string;
-      module: string;
-      trainer: string;
-      responses: number;
-      averageOverall: number;
-      responseRate: number;
-      status: string;
-    }[] } | undefined;
+    { total: number; rows: AttentionRow[] } | undefined;
 
   return (
     <div className="ad-app">
@@ -991,37 +1438,31 @@ export default function AdminDashboard() {
               <button
                 key={item.name}
                 type="button"
-                className={`ad-nav-item ${section === item.name ? 'active' : ''}`}
+                className={`ad-nav-item ad-nav-new ${
+                  section === item.name ? 'active' : ''
+                }`}
                 onClick={() => setSection(item.name)}
                 aria-current={section === item.name ? 'page' : undefined}
               >
-                {item.icon}
+                <span className={`ad-nav-icon-box ad-tone-${item.color}`}>
+                  {item.icon}
+                </span>
                 <span>{item.name}</span>
               </button>
             ))}
           </nav>
           <div className="ad-sidebar-footer">
             <Clock3 size={14} />
-            <span>Aggregate dashboard statistics</span>
+            <span>Live feedback analytics</span>
           </div>
         </aside>
 
         <main className="ad-main">
-          <div style={{
-            display: 'flex',
-            justifyContent: 'flex-end',
-            marginBottom: 16
-          }}>
+          <div className="ad-toolbar">
             <button
               type="button"
+              className="ad-refresh-button"
               onClick={() => setRefresh(value => value + 1)}
-              style={{
-                ...controlStyle,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                cursor: 'pointer'
-              }}
               disabled={loading}
             >
               <RefreshCw size={16} />
@@ -1030,15 +1471,15 @@ export default function AdminDashboard() {
           </div>
 
           {loading ? (
-            <Panel title="Loading Dashboard">
-              <p>Fetching the latest feedback statistics...</p>
+            <Panel title="Loading Dashboard" icon={<Activity />}>
+              <div className="ad-empty">Fetching the latest feedback statistics...</div>
             </Panel>
           ) : error ? (
-            <Panel title="Unable to Load Dashboard">
+            <Panel title="Unable to Load Dashboard" icon={<AlertTriangle />}>
               <p role="alert">{error}</p>
               <button
+                className="ad-primary-button"
                 type="button"
-                style={controlStyle}
                 onClick={() => setRefresh(value => value + 1)}
               >
                 Try Again
@@ -1073,7 +1514,13 @@ export default function AdminDashboard() {
               )}
 
               {section === 'Needs Attention' && attention && (
-                <NeedsAttention rows={attention.rows} />
+                <NeedsAttention
+                  rows={attention.rows}
+                  followups={followups}
+                  onFollowupChange={(key, value) =>
+                    setFollowups(previous => ({ ...previous, [key]: value }))
+                  }
+                />
               )}
             </>
           )}
