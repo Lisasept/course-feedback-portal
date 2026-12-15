@@ -1,27 +1,27 @@
 
 const SCRIPT_URL =
-  'https://script.google.com/macros/s/AKfycbylQeJEgD045RbL4h7C5Chdz2RHPmldHP7gpBnmgXRv_vqROrGmMyoYisK8UwD6W531mw/exec'
+  'https://script.google.com/macros/s/AKfycbylQeJEgD045RbL4h7C5Chdz2RHPmldHP7gpBnmgXRv_vqROrGmMyoYisK8UwD6W531mw/exec';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({
       success: false,
       error: 'Method not allowed.',
-    })
+    });
   }
 
-  const allowedActions = [
+  const allowed = [
     'lookupStudent',
     'getModules',
     'checkPreviousFeedback',
     'submitFeedback',
-  ]
+  ];
 
-  if (!req.body || !allowedActions.includes(req.body.action)) {
+  if (!req.body || !allowed.includes(req.body.action)) {
     return res.status(400).json({
       success: false,
       error: 'Invalid action.',
-    })
+    });
   }
 
   try {
@@ -32,43 +32,54 @@ export default async function handler(req, res) {
       },
       body: JSON.stringify(req.body),
       redirect: 'follow',
-    })
+    });
 
-    const raw = await upstream.text()
+    const raw = await upstream.text();
 
-    console.log('Google Apps Script status:', upstream.status)
-    console.log('Google Apps Script URL:', upstream.url)
-    console.log('Google Apps Script response:', raw.slice(0, 500))
+    if (!upstream.ok) {
+      console.error('Apps Script HTTP status:', upstream.status);
+      console.error('Apps Script response:', raw.slice(0, 500));
+
+      return res.status(502).json({
+        success: false,
+        error:
+          upstream.status === 401 || upstream.status === 403
+            ? 'Google Apps Script access denied. Check the Web App deployment permissions.'
+            : `Google Apps Script returned HTTP ${upstream.status}.`,
+      });
+    }
 
     if (!raw.trim()) {
       return res.status(502).json({
         success: false,
         error: 'Google Apps Script returned an empty response.',
-        debugStatus: upstream.status,
-      })
+      });
     }
 
-    let result
+    let result;
 
     try {
-      result = JSON.parse(raw)
+      result = JSON.parse(raw);
     } catch {
+      console.error('Non-JSON response:', raw.slice(0, 500));
+
       return res.status(502).json({
         success: false,
-        error: 'Google Apps Script returned HTML or non-JSON content.',
-        debugStatus: upstream.status,
-        debugPreview: raw.slice(0, 200),
-      })
+        error:
+          'Google Apps Script returned HTML or non-JSON content. Check the deployment URL and permissions.',
+      });
     }
 
-    return res.status(upstream.ok ? 200 : 502).json(result)
+    return res.status(200).json(result);
   } catch (err) {
-    console.error('Google Apps Script connection error:', err)
+    console.error('Backend connection error:', err);
 
     return res.status(502).json({
       success: false,
-      error: 'Could not connect to Google Apps Script.',
-      details: err instanceof Error ? err.message : 'Unknown error',
-    })
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Could not reach Google Apps Script.',
+    });
   }
 }
